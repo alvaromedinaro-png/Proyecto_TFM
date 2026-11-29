@@ -79,22 +79,30 @@ En el móvil el contenido pasa a una columna, en este orden: selector, estado, m
 
 ![Captura de la aplicación actual](04_diseno_frontal_ux/app_actual.png)
 
-Esta captura es la aplicación de partida, antes del mockup. La siguiente muestra la aplicación actual en modo noche, filtrada por España para el eclipse del 2 de agosto de 2027, con las zonas en totalidad que se calculan a partir de GeoNames, la hora local y el rango al 95 % de cada probabilidad:
+Esta captura es la aplicación de partida, antes del mockup. La siguiente muestra la aplicación actual en modo noche, filtrada por España para el eclipse del 2 de agosto de 2027. Se ven la cuenta atrás y la fecha del pronóstico real, el mapa encuadrado en el país con los puntos coloreados por categoría de cielo despejado, el orden «Recomendado» y las zonas en totalidad calculadas a partir de GeoNames, con la hora local, el rango al 95 % de cada probabilidad y las acciones de cada tarjeta:
 
 ![Aplicación actual en modo noche con las zonas de España en totalidad](04_diseno_frontal_ux/app_noche_espana.png)
 
-La aplicación de partida cubría el selector, el mapa y las tarjetas por ubicación. El mockup corrige cuatro problemas detectados al usarla; el primero y los dos últimos ya están resueltos en la aplicación:
+La aplicación de partida cubría el selector, el mapa y las tarjetas por ubicación. El mockup corrige cuatro problemas detectados al usarla, y los cuatro ya están resueltos en la aplicación:
 
 - **Orden de los destinos.** Se ordenaban solo por disco solar oculto: en el eclipse del 6 de febrero de 2027, Vitoria (Brasil), con un 10 % de cielo despejado, aparecía tercera. Ahora el orden por defecto es «Recomendado», y la ocultación sigue disponible en «Ordenar por».
-- **Mapa del mundo entero.** La zona útil ocupa una pequeña parte del mapa.
-- **Comparación.** Las tarjetas grandes muestran tres destinos a la vez, así que comparar obliga a desplazarse.
-- **Hora e incertidumbre.** Los horarios solo estaban en UTC y la probabilidad no llevaba su rango.
+- **Mapa del mundo entero.** La zona útil ocupaba una pequeña parte del mapa. Ahora el mapa usa teselas, se encuadra en el país elegido y colorea cada punto por su categoría.
+- **Comparación.** Las tarjetas grandes muestran tres destinos a la vez, así que comparar obligaba a desplazarse. Ahora se pueden reunir hasta tres zonas en una tabla (ver «Comparar zonas»).
+- **Hora e incertidumbre.** Los horarios solo estaban en UTC y la probabilidad no llevaba su rango. Ahora cada tarjeta muestra la hora local y el rango al 95 %.
+
+### Comparar zonas
+
+«Comparar con otras zonas», en cada tarjeta y en la ficha del mapa, reúne hasta tres zonas del mismo eclipse en una tabla con una columna por zona. El mejor valor de cada fila se resalta y se escribe («Mejor»); la duración solo se resalta entre zonas de la misma fase. En el ejemplo, Málaga tiene la totalidad más corta de las tres, pero el cielo despejado más habitual:
+
+![Comparación de Málaga, Ceuta y Tarifa para el eclipse del 2 de agosto de 2027](04_diseno_frontal_ux/comparacion.png)
 
 ### Panel del destino: pronóstico y alojamiento en directo
 
 Al pulsar «Elegir como destino» en una tarjeta, o un punto del mapa, se abre debajo de la lista un panel con dos bloques que se consultan en ese momento:
 
 ![Panel del destino con el mapa de alojamientos de Málaga](04_diseno_frontal_ux/panel_destino.png)
+
+La captura muestra el panel de Málaga abierto con el servidor local: el formulario de fechas y personas, los enlaces a Google Hoteles y Booking con esas fechas, el mapa de alojamientos y la disponibilidad con el precio por noche y el total de la estancia.
 
 - **Tiempo previsto.** Si faltan más de 16 días, indica la fecha a partir de la cual habrá pronóstico y recuerda la climatología del lugar. Dentro del horizonte consulta [Open-Meteo](https://open-meteo.com/) y muestra la nubosidad, la probabilidad de lluvia y la temperatura a la hora del máximo, la evolución de las nubes tres horas antes y después, y la fiabilidad según los días que faltan. Cielo despejado usa el mismo umbral que la climatología (nubosidad ≤20 %).
 - **Dónde alojarse.** Busca en [OpenStreetMap](https://www.openstreetmap.org/) hoteles, hostales, apartamentos, casas rurales y campings a menos de 8 km, o de 25 km si cerca apenas hay (zonas rurales, habituales en las franjas de los eclipses). Los muestra en un mapa con el punto de observación y en una lista con tipo, estrellas, distancia y web. Cada alojamiento enlaza a Google Maps (ubicación, fotos, opiniones y precios) y a Booking con las fechas ya rellenadas: por defecto, la noche anterior y la del eclipse.
