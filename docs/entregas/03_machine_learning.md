@@ -37,7 +37,7 @@ El experimento se reproduce sin red con [ml_planning_experiment.py](../../src/ml
 | **Fuga entre filas parecidas:** 23 ubicaciones aparecen en varios eventos y hay eclipses separados por dos semanas | Se separa por **años completos**, nunca por filas al azar. |
 | **Dependencia entre filas:** el mismo año afecta a muchos destinos | Los intervalos de confianza remuestrean años, no filas. |
 | **Sesgo de selección:** los destinos se eligen por visibilidad del eclipse y predominan los tropicales (64 % de las filas de la reserva) | Los resultados valen para esta población, no para cualquier lugar del mundo. |
-| **Calidad de la etiqueta:** ERA5 es un reanálisis en celdas de unos 25 km, no una observación del cielo | Se presenta como aproximación («proxy») y se comunica en el producto. |
+| **Calidad de la etiqueta:** ERA5 es un reanálisis en celdas de 0,25° (unos 28 km), no una observación del cielo | Se presenta como aproximación («proxy») y se comunica en el producto. |
 | **Desigualdad entre eventos:** 2029-07-11 solo tiene 3 ubicaciones | Se excluye de la métrica de ranking, que necesita varios destinos que comparar. |
 
 ## 3. Baseline y selección de modelos
@@ -113,7 +113,7 @@ La climatología duplica aproximadamente el resultado de elegir al azar. La vent
 
 ### Ranking completo: tiempo y geometría juntos
 
-El producto no ordena solo por la probabilidad de cielo despejado. Primero agrupa por fase (totalidad o anularidad antes que parcial) y, dentro de cada fase, ordena por la puntuación de la Entrega 2. En esa puntuación, cielo despejado y ausencia de lluvia pesan un 55 % en los eclipses solares y un 65 % en los lunares. El resto lo aportan la ocultación o la altura, la duración y la altura del Sol. Esta prueba comprueba si el orden completo ayuda a elegir destino. Se ejecuta con el mismo script y escribe [`full_ranking_value.csv`](../../data/gold/ml/full_ranking_value.csv) y [`pairwise_choice.csv`](../../data/gold/ml/pairwise_choice.csv).
+El producto no ordena solo por la probabilidad de cielo despejado. Primero agrupa por fase (totalidad o anularidad antes que parcial) y, dentro de cada fase, ordena por la puntuación de `location_ranking.csv` (ver [Datos y preparación](02_datos_y_preparacion.md)). En esa puntuación, cielo despejado y ausencia de lluvia pesan un 55 % en los eclipses solares y un 65 % en los lunares. El resto lo aportan la ocultación o la altura, la duración y la altura del Sol. Esta prueba comprueba si el orden completo ayuda a elegir destino. Se ejecuta con el mismo script y escribe [`full_ranking_value.csv`](../../data/gold/ml/full_ranking_value.csv) y [`pairwise_choice.csv`](../../data/gold/ml/pairwise_choice.csv).
 
 **Montaje.**
 
@@ -122,7 +122,7 @@ El producto no ordena solo por la probabilidad de cielo despejado. Primero agrup
 - **Tiempo.** La climatología elegida, calculada para cada año solo con los años anteriores.
 - **Estrategias.** Se comparan cuatro: al azar, solo la geometría, solo el tiempo y la puntuación completa. Las cuatro respetan la prioridad de fase.
 - **Utilidad.** Lo que pasó se mide con la misma fórmula, cambiando las probabilidades por lo observado: 1 si estuvo despejado o no llovió, 0 si no.
-- **Ajustes.** No se ajusta nada: los pesos son los de la Entrega 2 y no se tocaron al ver estos resultados. Por eso se informa de los diez años (2017–2026) además de la reserva.
+- **Ajustes.** No se ajusta nada: los pesos son los definidos al preparar los datos y no se tocaron al ver estos resultados. Por eso se informa de los diez años (2017–2026) además de la reserva.
 - **Intervalos.** Remuestrean años, igual que antes.
 
 **Primer destino recomendado** (129 eventos × año, 2017–2026):
@@ -173,7 +173,7 @@ Frente al orden solo geométrico, el orden completo sube el cielo despejado del 
 
 - Solo hay 10 años de validación. Los intervalos son aproximados y no detectar una mejora **no prueba** que no exista.
 - La etiqueta procede de ERA5 con umbrales fijos; una mejora frente a ella no equivale a una mejora en la observación real.
-- La puntuación combinada se evalúa con los pesos de la Entrega 2, que no se han optimizado (véase «Ranking completo»).
+- La puntuación combinada se evalúa con los pesos definidos al preparar los datos, que no se han optimizado (véase «Ranking completo»).
 - Antes de fijar este diseño se hizo una prueba exploratoria con una regresión logística sobre 2021–2026, que se solapa con la reserva. No se ajustó ningún hiperparámetro con ella, pero la reserva no es del todo independiente de esa exploración.
 
 **Reproducción.** `python src/ml_planning_experiment.py` regenera los resultados y la opción `--check` los compara con los guardados. El informe `experiment_report.json` registra los hashes del Gold utilizado, la versión del script y los modelos elegidos.
@@ -210,6 +210,6 @@ Las probabilidades coinciden, salvo redondeo, con `clear_probability` y `rain_pr
 - La cifra significa «en los últimos 30 años, este lugar estuvo despejado en esta fecha y hora con esta frecuencia». No es un pronóstico. El frontal lo dice junto a cada cifra: la etiqueta es «Años con cielo despejado» y debajo aparece «Lo habitual en este lugar y época… No es el pronóstico del día del eclipse».
 - Un 0 % o un 100 % solo indican que no se observó lo contrario en 30 años. Conviene mostrar junto a la cifra el intervalo de Wilson, ya calculado en `location_ranking.csv` (`clear_lower95`, `clear_upper95`) pero aún no exportado al selector.
 - En la categoría media, lo observado en la reserva superó a lo previsto en unos 9 puntos, así que la cifra debe leerse como orientativa.
-- El cielo despejado se define con datos de reanálisis para una celda de unos 25 km y puede diferir de lo que se vea desde un punto concreto.
+- El cielo despejado se define con datos de reanálisis para una celda de unos 28 km y puede diferir de lo que se vea desde un punto concreto.
 
 **Continuidad.** La entrada es el Gold de [Datos y preparación](02_datos_y_preparacion.md) y la salida es el contrato anterior. Conviene repetir el experimento con la regla ya definida cuando haya más años disponibles. La regresión logística es la candidata a revisar, porque mejoró a la climatología en lluvia en 3 de los 4 años de la reserva.

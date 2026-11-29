@@ -147,7 +147,7 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 - **«No es un pronóstico».** Aparece junto a la cifra principal. El chip ámbar del estado del evento (2) indica cuándo existirá un pronóstico real: 16 días antes. A partir de ahí se muestran los dos datos por separado, sin mezclarlos.
 - **Estados de los datos (2, 7).** Preparado, parcial y pendiente, con lo que significa cada uno. Una zona sin climatología muestra igualmente su fase y su hora, y nunca recibe datos de otro lugar.
 - **Resto de zonas (7).** En el mockup, las 258 zonas de este eclipse cuya climatología viene de Copernicus (68 con totalidad, como Tarifa, Cádiz o Luxor) se resumían en una línea aparte. En la aplicación aparecen en la lista y en el orden «Recomendado» como las demás, con la puntuación calculada con la misma fórmula, y la cabecera de la lista indica cuántas zonas usan esa fuente. Si una zona aún no tiene climatología, la tarjeta lo dice.
-- **Límite de la estimación (5).** Se recuerda que el cielo despejado se estima en celdas de unos 25 km y puede diferir de lo que se vea desde un punto concreto.
+- **Límite de la estimación (5).** Se recuerda que el cielo despejado se estima en celdas de unos 28 km y puede diferir de lo que se vea desde un punto concreto.
 - **Errores de carga.** Se mantienen los mensajes de la app actual: datos no encontrados, evento todavía sin preparar o país sin zonas que alcancen el 70 % de ocultación.
 - **Servicios en directo que fallan.** Las instancias públicas de OpenStreetMap se saturan a menudo: la app consulta tres a la vez y usa la primera que responde; si fallan todas, recurre a una búsqueda más rápida pero parcial (solo alojamientos con «hotel» en el nombre) y lo dice. Sin conexión, cada bloque lo indica sin afectar al resto de la página, y los enlaces a Google Maps y Booking siguen disponibles.
 - **Cobertura desigual de los datos abiertos.** El número de alojamientos se presenta como un mínimo: OpenStreetMap es muy completo en Europa y escaso en zonas como el Alto Egipto o Libia. Si no hay ninguno, el panel lo dice y remite a los buscadores.
@@ -161,13 +161,14 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 - **Explorar zonas cercanas sin perder el mapa.** El mapa de zonas usa teselas de calles (gris oscuro en modo noche) con los países disponibles sombreados encima. La rueda del ratón acerca hacia el cursor hasta el nivel de calle y, al ampliar, cada punto muestra su nombre. Pulsar un punto abre sus datos en una **ficha junto al mapa** (fase, duración, hora local, cielo despejado y lluvia con su rango) sin desplazar la página; la ficha ofrece «Elegir como destino» y «Ver la tarjeta completa». Si el punto pulsado se solapa con otros, el mapa se acerca a ellos y la ficha los lista, empezando por el más cercano, para elegir el correcto. Los contornos de los países son los de Natural Earth a escala 1:110 millones y de cerca no coinciden con las fronteras del mapa base, así que su sombreado se atenúa al ampliar. Sin conexión, el mapa se dibuja solo con esos contornos.
 - **Guía de tipos de eclipse** en una página aparte y no en un desplegable. Quien no sabe qué diferencia un eclipse anular de uno total entiende qué va a ver antes de elegir destino, y la pantalla principal no se alarga para quien ya lo sabe. El enlace bajo el título lleva directamente al tipo del eclipse elegido. Las fotos se guardan en la app para que funcione sin conexión.
 - **Volver arriba.** Al bajar más de una pantalla aparece un botón flotante en la esquina inferior derecha que devuelve al principio de la página sin tener que desplazarse a mano. Está en el planificador y en la guía, deja el foco del teclado en la cabecera y evita la animación si el sistema pide reducir el movimiento.
+- **Comparar sin desplazarse entre tarjetas.** Con «Comparar con otras zonas» se reúnen hasta tres zonas en una tabla, una columna por zona y una fila por dato, con el mejor valor de cada fila resaltado y escrito («Mejor»), no solo coloreado. Desde la tabla se puede elegir directamente el destino. Se limita a tres porque más columnas ya no caben en pantalla y la comparación deja de ser de un vistazo.
 - Se mantiene la accesibilidad de la app actual: navegación con teclado, enlace para saltar al selector, regiones anunciadas a lectores de pantalla y diseño adaptable al móvil.
 
 ## 5. Continuidad hacia el MVP final
 
-### Qué se implementa para la presentación final y qué queda como mejora
+### Qué incluye el MVP y qué queda como mejora
 
-| Parte del frontal | MVP (9 de diciembre) | Situación actual |
+| Parte del frontal | MVP | Situación actual |
 |---|---|---|
 | Selector de tipo, eclipse y país (1) | ✔ | Ya existe |
 | Orden «Recomendado / Cielo despejado / Duración» (1) | ✔ | Ya implementado: «Ordenar por» con Recomendado (por defecto), Cielo despejado habitual, Disco solar oculto (o Altura de la Luna) y Duración. «Recomendado» usa la puntuación del Gold, que la exportación reproduce en cada zona (`phase_priority`, `recommendation_score`) |
@@ -175,7 +176,7 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 | Ranking con barra de rango y categoría (3) | ✔ | Ya implementado en cada tarjeta: rango al 95 % (barra) y categoría |
 | Vista compacta del ranking en filas (3) | Mejora futura | Las tarjetas ya muestran el ranking; las filas servirían para comparar muchas zonas de un vistazo |
 | Mapa centrado en la región (4) | ✔ | Ya implementado: mapa con teselas que se encuadra en el país elegido |
-| Puntos del mapa coloreados por categoría (4) | Mejora futura | Hoy distinguen zonas con climatología y pendientes; la categoría está en la ficha junto al mapa |
+| Puntos del mapa coloreados por categoría (4) | ✔ | Ya implementado: verde azulado para «alta», ámbar para «media», gris para «baja» y hueco para la climatología pendiente, con leyenda; la categoría también va en el texto del punto para lectores de pantalla |
 | Zoom con la rueda, nombres al ampliar y ficha de la zona junto al mapa (4, 5) | ✔ | Ya implementado, con selector de zonas solapadas |
 | Detalle con recuento, datos del eclipse y días cercanos (5) | ✔ | Los datos ya están en la tarjeta («Clima en los días cercanos») |
 | Hora local además de UTC (3, 5) | ✔ | Ya implementado: zona horaria IANA de la localidad GeoNames más cercana del mismo país; el navegador aplica el horario de verano («10:47 CEST · 08:47 UTC» en Ceuta) |
@@ -188,7 +189,7 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 | Desplazar el mapa ampliado arrastrando | ✔ | Ya implementado |
 | Guía de tipos de eclipse enlazada desde cada evento | ✔ | Ya implementado (`app/eclipses.html`) |
 | Zonas de la franja central aunque no estén en la lista NASA (Ceuta, Tarifa, Cádiz o Málaga en 2027) | ✔ | Ya implementado con GeoNames |
-| Comparar dos o tres destinos lado a lado (6) | Mejora futura | — |
+| Comparar dos o tres destinos lado a lado (6) | ✔ | Ya implementado: «Comparar con otras zonas» en cada tarjeta y en la ficha del mapa abre una tabla con una columna por zona (hasta 3) que resalta el mejor valor de cada fila. La duración solo se resalta entre zonas de la misma fase, porque la totalidad y la duración visible de una parcial no son comparables |
 | Descargar el resumen del destino (6) | Mejora futura | — |
 | Alojamiento cercano con mapa y enlaces a precio real (8) | ✔ | Ya implementado: OpenStreetMap en directo, enlaces a Booking y Google Hoteles con las fechas elegidas y a Google Maps para la ubicación (`app/live.js`) |
 | Precio por noche para las fechas del eclipse (8) | ✔ | Ya implementado con el servidor local (`src/app_server.py`) y Xotelo; requiere una clave gratuita de RapidAPI |

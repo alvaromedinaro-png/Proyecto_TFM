@@ -38,6 +38,7 @@
   --map-selected: #85b8a2;
   --legend-border: #a3bfb2;
   --pending-stroke: #47756b;
+  --band-low: #a3afb5;
   --dg-sun: #e9a93a;
   --dg-earth: #4a86b3;
   --dg-moon: #b9bfbd;
@@ -85,6 +86,7 @@
     --map-selected: #4f8a78;
     --legend-border: #4a6b60;
     --pending-stroke: #7fb3a6;
+    --band-low: #6c7a80;
   --dg-sun: #e9b04a;
   --dg-earth: #4f8fc0;
   --dg-moon: #c3c8c6;
@@ -132,6 +134,7 @@
   --map-selected: #4f8a78;
   --legend-border: #4a6b60;
   --pending-stroke: #7fb3a6;
+  --band-low: #6c7a80;
   --dg-sun: #e9b04a;
   --dg-earth: #4f8fc0;
   --dg-moon: #c3c8c6;
@@ -270,6 +273,9 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .marker-hit { fill: transparent; stroke: none; }
 .marker-dot { fill: var(--teal); stroke: var(--white); }
 .map-marker.pending .marker-dot { fill: var(--white); stroke: var(--pending-stroke); }
+/* Cielo despejado habitual: alta en verde azulado (el color base), media en ámbar y baja en gris. */
+.map-marker.clear-media .marker-dot { fill: var(--amber); }
+.map-marker.clear-baja .marker-dot { fill: var(--band-low); }
 .map-marker.selected .marker-dot { fill: var(--accent); stroke: var(--white); }
 .map-marker.pending.selected .marker-dot { fill: var(--white); stroke: var(--accent); }
 .marker-focus { fill: none; stroke: var(--teal); opacity: 0; }
@@ -281,6 +287,8 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .legend-country { width: 14px; height: 9px; border-radius: 2px; background: color-mix(in srgb, var(--teal) 30%, var(--white)); border: 1px solid var(--legend-border); }
 .legend-point, .legend-pending { width: 8px; height: 8px; border-radius: 50%; background: var(--teal); }
 .legend-pending { background: var(--white); border: 1.5px solid var(--pending-stroke); }
+.legend-point.clear-media { background: var(--amber); }
+.legend-point.clear-baja { background: var(--band-low); }
 .map-note { margin: 0 22px 17px; color: var(--muted); font-size: 10px; max-width: 900px; }
 /* Mapa con teselas (Leaflet). Los colores de Leaflet llegan como atributos SVG y estas reglas los sustituyen. */
 .map-container.leaflet-world { font: inherit; z-index: 0; }.leaflet-world .map-country { fill: transparent; stroke: none; }
@@ -299,6 +307,8 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .map-pin { background: none; border: 0; outline: none; }
 .map-pin span { display: block; box-sizing: border-box; width: 12px; height: 12px; margin: 2px; border-radius: 50%; background: var(--teal); border: 2px solid #fff; box-shadow: 0 1px 3px #0007; transition: transform .12s; }
 .map-pin.pending span { background: #fff; border-color: var(--pending-stroke); }
+.map-pin.clear-media span { background: var(--amber); }
+.map-pin.clear-baja span { background: var(--band-low); }
 .map-pin:hover span { transform: scale(1.3); }
 .map-pin:focus-visible span { box-shadow: 0 0 0 3px var(--focus); }
 .map-pin.selected span { width: 16px; height: 16px; margin: 0; background: var(--accent); border-color: #fff; box-shadow: 0 0 0 3px #c9802655, 0 1px 4px #0008; }
@@ -338,6 +348,32 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
 .destination-button:hover { background: var(--teal); color: var(--white); }
 .destination-button:disabled { opacity: .5; cursor: default; background: var(--chip); border-color: var(--line); color: var(--muted); }
 .destination-button.chosen { background: var(--teal); color: var(--white); }
+.visually-hidden { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+.location-card .compare-button, .map-detail-actions .compare-button { width: 100%; margin-top: 8px; }
+.compare-button { border: 1px dashed var(--field-line); background: transparent; color: var(--ink); border-radius: 7px; padding: 9px 14px; font-size: 12px; font-weight: 600; cursor: pointer; }
+.compare-button:hover { border-color: var(--teal); color: var(--teal); }
+.compare-button.chosen { border-style: solid; border-color: var(--teal); color: var(--teal); background: var(--teal-soft); }
+.compare-button:disabled { opacity: .5; cursor: default; }
+.compare-jump { font-size: 12px; font-weight: 650; }
+.compare-panel { margin-top: 30px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 24px; scroll-margin-top: 16px; }
+.compare-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 16px; }
+.compare-header .eyebrow { margin-bottom: 5px; }
+.compare-header h3 { margin: 0 0 6px; font-size: 20px; font-weight: 650; }
+.compare-header p { margin: 0; color: var(--muted); font-size: 12px; max-width: 720px; }
+.compare-scroll { overflow-x: auto; }
+.compare-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.compare-table th, .compare-table td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; }
+.compare-table thead th { min-width: 170px; }
+.compare-table thead th strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.compare-table tbody th { color: var(--muted); font-size: 11px; font-weight: 600; width: 1%; white-space: nowrap; }
+.compare-table td small { display: block; margin-top: 3px; color: var(--muted); font-size: 10px; }
+.compare-table td.best { background: var(--teal-soft); }
+.compare-table .band { margin-left: 6px; }
+.best-tag { display: block; margin-top: 5px; font-size: 10px; font-weight: 700; color: var(--teal); }
+.compare-remove { margin-top: 8px; border: 0; background: none; color: var(--muted); font-size: 11px; text-decoration: underline; cursor: pointer; padding: 0; }
+.compare-remove:hover { color: var(--teal); }
+.compare-actions td { border-bottom: 0; }
+.compare-actions .destination-button { margin-top: 0; }
 .destination-panel { margin-top: 30px; background: var(--white); border: 1px solid var(--teal); border-radius: 12px; padding: 24px; box-shadow: 0 0 0 3px var(--selected-ring); scroll-margin-top: 16px; }
 .destination-panel:focus { outline: none; }
 .destination-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 18px; margin-bottom: 20px; }
@@ -519,7 +555,9 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
   .page-shell { padding: 0 18px; }
   .site-header { padding: 23px 0; flex-wrap: wrap; gap: 12px; }
   .offline-badge { font-size: 10px; }
-  .destination-panel { padding: 18px; }
+  .destination-panel, .compare-panel { padding: 18px; }
+  .compare-header { flex-direction: column; gap: 10px; }
+  .compare-table thead th { min-width: 140px; }
   .destination-header { flex-direction: column; gap: 10px; }
   .destination-header h3 { font-size: 19px; }
   .forecast-stats { grid-template-columns: 1fr 1fr; }

@@ -93,6 +93,23 @@ class MvpFieldsTests(unittest.TestCase):
         for field in ("location.timezone", "location.clear_range_pct", "location.rain_range_pct", "location.clear_band"):
             self.assertIn(field, script)
 
+    def test_map_colours_and_comparison_use_the_exported_bands(self):
+        script = (ROOT / "app/app.js").read_text(encoding="utf-8")
+        page = (ROOT / "app/index.html").read_text(encoding="utf-8")
+        styles = (ROOT / "app/style.css").read_text(encoding="utf-8")
+        # Los puntos del mapa toman la misma categoría que la tarjeta, y cada una tiene color y leyenda.
+        self.assertIn('markerClass("map-pin", location)', script)
+        self.assertIn('markerClass("map-marker", location)', script)
+        for band in ("alta", "media", "baja"):
+            self.assertIn(f"legend-point clear-{band}", page)
+        for band in ("media", "baja"):
+            self.assertIn(f".map-pin.clear-{band}", styles)
+            self.assertIn(f".map-marker.clear-{band}", styles)
+        # La comparación tiene su panel y un máximo de tres zonas.
+        for element in ('id="compare-panel"', 'id="compare-table"', 'id="compare-clear"', 'id="compare-jump"'):
+            self.assertIn(element, page)
+        self.assertIn("const maxCompare = 3;", script)
+
 
 if __name__ == "__main__":
     unittest.main()

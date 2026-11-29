@@ -75,7 +75,7 @@ Después se abre `app/index.html` en el navegador, sin servidor. La interfaz tom
 
 Cada respuesta se guarda tal como llega, con un `.metadata.json` que registra URL, parámetros, fecha UTC de adquisición, estado HTTP y SHA-256. La configuración forma parte del nombre de las respuestas climáticas (`climate_<año>_<hash>.json`), para no reutilizar por error otra ventana o conjunto de coordenadas. `--offline` solo acepta copias cuyo hash coincide.
 
-El repositorio incluye los originales NASA, la cartografía y **las respuestas climáticas de 2022 a 2026 del eclipse de ejemplo** (2027-08-02, unos 1,1 MB), que permiten reconstruirlo sin red (ver *Trazabilidad*). El resto de respuestas climáticas (unos 85 MB) se regenera con el pipeline y está excluido en `.gitignore`.
+El repositorio incluye los originales NASA, la cartografía y **las respuestas climáticas de 2022 a 2026 del eclipse de ejemplo** (2027-08-02, unos 1,6 MB), que permiten reconstruirlo sin red (ver *Trazabilidad*). El resto de respuestas climáticas (unos 135 MB) se regenera con el pipeline y está excluido en `.gitignore`.
 
 ### Silver: transformaciones
 
@@ -148,5 +148,5 @@ python src/eclipse_example.py             # reconstruye el ejemplo sin red y com
 ## 5. Riesgos y limitaciones
 
 - **Dato que falta:** accesibilidad y relieve del horizonte. Los alojamientos se muestran en la app, pero la recomendación todavía no tiene en cuenta si se puede llegar al lugar ni a qué coste.
-- **Sesgo y limitaciones:** solo se comparan las ciudades disponibles, sin buscar el óptimo en todo el territorio. ERA5 es una rejilla de unos 30 km, no una medición local. Las circunstancias solares son aproximadas y, en los lunares, la visibilidad se evalúa solo en el máximo global.
+- **Sesgo y limitaciones:** solo se comparan las ciudades disponibles, sin buscar el óptimo en todo el territorio. ERA5 es una rejilla de 0,25° (unos 28 km), no una medición local. Las circunstancias solares son aproximadas y, en los lunares, la visibilidad se evalúa solo en el máximo global.
 - **Si una fuente deja de estar disponible:** Bronze conserva los originales y permite reconstruir sin red (`--offline`). Open-Meteo se sustituiría por ERA5 de Copernicus CDS y los catálogos NASA por EclipseWise o por efemérides JPL.

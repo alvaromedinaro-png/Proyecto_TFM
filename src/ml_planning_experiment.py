@@ -1,4 +1,4 @@
-"""Entrega 3: ¿mejora un modelo a la climatología histórica para planificar un eclipse?
+"""Experimento de Machine Learning: ¿mejora un modelo a la climatología histórica para planificar un eclipse?
 
 Parte de los planning_ml_dataset.csv del Gold y estima, para cada evento × ubicación, la
 probabilidad de cielo despejado y de lluvia a la hora del máximo. Valida por años completos:
@@ -61,7 +61,7 @@ MIN_CANDIDATES_FOR_RANKING = 6
 BANDS = {"baja": (0.0, 0.25), "media": (0.25, 0.5), "alta": (0.5, 1.0001)}
 REFERENCE_TYPE = "referencia astronómica"
 # Ranking completo del producto: prioridad de fase y, dentro de ella, la puntuación ponderada de
-# la Entrega 2. Las estrategias se comparan sobre los mismos destinos y años.
+# location_ranking.csv. Las estrategias se comparan sobre los mismos destinos y años.
 GEOMETRY_SCORES = ["astronomy_score", "duration_score", "altitude_score"]
 STRATEGIES = ["azar", "solo_geometria", "solo_tiempo", "completo"]
 OUTPUT_FILES = ("metrics_summary.csv", "metrics_by_year.csv", "ranking_value.csv", "calibration.csv",

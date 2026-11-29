@@ -34,6 +34,8 @@
   let expanded = false;
   let selectedLocation = null;
   let destinationKey = null; // zona cuyo panel de destino está abierto
+  let compareKeys = []; // zonas del eclipse elegido en la comparación lado a lado
+  const maxCompare = 3;
   let mapSvg = null;
   let mapZoom = 1;
   let mapCenter = [mapWidth / 2, mapHeight / 2];
@@ -263,6 +265,24 @@
   }
 
   const bandLabels = { baja: "Baja", media: "Media", alta: "Alta" };
+
+  // Categoría de cielo despejado de la zona (la misma de la tarjeta), para colorear su punto en el mapa.
+  function clearBand(location) {
+    return hasClimate(location) && bandLabels[location.clear_band] ? location.clear_band : null;
+  }
+
+  function markerClass(base, location) {
+    const band = clearBand(location);
+    return `${base}${!hasClimate(location) ? " pending" : band ? ` clear-${band}` : ""}`;
+  }
+
+  // Texto del punto para lectores de pantalla y para el título: el color nunca va solo.
+  function markerLabel(location) {
+    const metric = selectedEvent.event_family === "solar" ? `: ${formatted(location.obscuration_pct, " %")} de disco solar oculto` : `: Luna a ${formatted(location.body_altitude_deg, "°")}`;
+    const band = clearBand(location);
+    const climate = !hasClimate(location) ? ". Climatología pendiente" : band ? `. Cielo despejado habitual: ${bandLabels[band].toLowerCase()}` : "";
+    return `${location.name || "Zona"}, ${locationCountry(location)}${metric}${climate}`;
+  }
 
   // Probabilidad con su categoría (experimento de ML) y su rango al 95 % (punto = valor, tramo = intervalo).
   function probabilityStat(label, value, range, band, years, kind, className = "") {
@@ -510,7 +530,7 @@
     if (!hasClimate(location)) {
       const pending = node("p", "climate-pending");
       pending.append(node("strong", "", "Climatología pendiente"), document.createTextNode("La geometría del eclipse está calculada para esta zona; sus datos meteorológicos aún no están preparados."));
-      card.append(pending, calendarButton(location, event));
+      card.append(pending, calendarButton(location, event), compareButton(location));
       return card;
     }
     card.append(node("h5", "climate-heading", "Lo habitual a la hora del eclipse"));
@@ -529,7 +549,7 @@
     else if (location.climate_status === "partial") card.append(node("p", "climate-partial", "Parte de los datos meteorológicos todavía no está disponible."));
     const details = dailyDetails(location);
     if (details) card.append(details);
-    card.append(destinationButton(location), calendarButton(location, event));
+    card.append(destinationButton(location), calendarButton(location, event), compareButton(location));
     return card;
   }
 
@@ -541,6 +561,120 @@
     button.disabled = !finite(location.latitude) || !finite(location.longitude) || !window.EclipseLive;
     button.addEventListener("click", () => chooseLocation(location, true));
     return button;
+  }
+
+  function compareButton(location) {
+    const included = compareKeys.includes(location._key);
+    const full = !included && compareKeys.length >= maxCompare;
+    const button = node("button", `compare-button${included ? " chosen" : ""}`, included ? "Quitar de la comparación" : "Comparar con otras zonas");
+    button.type = "button";
+    button.setAttribute("aria-pressed", String(included));
+    button.disabled = full;
+    if (full) button.title = `Ya hay ${maxCompare} zonas en la comparación: quita una para añadir esta.`;
+    button.addEventListener("click", () => toggleCompare(location));
+    return button;
+  }
+
+  function toggleCompare(location) {
+    // Las tarjetas se vuelven a dibujar: el foco vuelve al mismo botón para no perder el sitio.
+    const fromMap = Boolean(document.activeElement && document.activeElement.closest("#map-detail"));
+    compareKeys = compareKeys.includes(location._key)
+      ? compareKeys.filter((key) => key !== location._key)
+      : [...compareKeys, location._key].slice(0, maxCompare);
+    renderLocations();
+    if (selectedLocation === location._key) showMapDetail(location);
+    const scope = fromMap ? byId("map-detail") : byId(`location-${location._key}`);
+    const again = scope && scope.querySelector(".compare-button");
+    if (again) again.focus({ preventScroll: true });
+  }
+
+  // Contenido de una fila: se reutilizan las mismas piezas de la tarjeta (hora local, rango y categoría).
+  function statContent(item) {
+    return [...item.querySelector("dd").childNodes];
+  }
+
+  function compareRows(event) {
+    const solar = event.event_family === "solar";
+    const sameScope = (zones) => new Set(zones.map((location) => location.duration_scope)).size === 1;
+    return [
+      { label: "Fase visible", cell: (location) => [phaseNames[location.local_phase] || location.local_phase || "No disponible"] },
+      solar
+        ? { label: "Disco solar oculto", value: (location) => location.obscuration_pct, best: "max", cell: (location) => [formatted(location.obscuration_pct, " %")] }
+        : { label: "Altura de la Luna", value: (location) => location.body_altitude_deg, best: "max", cell: (location) => [formatted(location.body_altitude_deg, "°")] },
+      // Totalidad y duración visible de una parcial no se comparan entre sí: solo se resalta con la misma fase.
+      { label: solar ? "Duración" : "Duración de fase global", value: (location) => location.phase_duration_s, best: solar ? "max" : null, comparable: sameScope,
+        cell: (location) => [duration(location.phase_duration_s), node("small", "", location.duration_scope === "local_central" ? "Totalidad o fase anular" : location.duration_scope === "global_lunar_phase" ? "Igual en todas las zonas" : "Intervalo visible")] },
+      { label: solar ? "Máximo local" : "Máximo global", cell: (location) => statContent(peakStat(location, event)) },
+      solar && { label: "Altura del Sol", value: (location) => location.body_altitude_deg, best: "max", cell: (location) => [formatted(location.body_altitude_deg, "°")] },
+      { label: "Años con cielo despejado", climate: true, value: (location) => location.clear_probability_pct, best: "max",
+        cell: (location) => statContent(probabilityStat("", location.clear_probability_pct, location.clear_range_pct, location.clear_band, location.valid_cloud_years, "clear")) },
+      { label: "Años con lluvia", climate: true, value: (location) => location.rain_probability_pct, best: "min",
+        cell: (location) => statContent(probabilityStat("", location.rain_probability_pct, location.rain_range_pct, location.rain_band, location.valid_rain_years, "rain")) },
+      { label: "Nubosidad media", climate: true, value: (location) => location.mean_cloud_cover_pct, best: "min", cell: (location) => [formatted(location.mean_cloud_cover_pct, " %")] },
+      { label: "Temperatura media", climate: true, cell: (location) => [formatted(location.mean_temperature_c, " °C")] }
+    ].filter(Boolean);
+  }
+
+  // Tabla con una columna por zona. Se resalta el mejor valor de cada fila cuando hay diferencias.
+  function renderCompare() {
+    const panel = byId("compare-panel");
+    const jump = byId("compare-jump");
+    const zones = compareKeys.map((key) => locations.find((location) => location._key === key)).filter(Boolean);
+    panel.hidden = zones.length === 0;
+    jump.hidden = zones.length === 0;
+    jump.textContent = `Ver la comparación (${zones.length})`;
+    if (!zones.length) return;
+    byId("compare-note").textContent = zones.length === 1
+      ? "Añade otra zona con «Comparar con otras zonas» en su tarjeta o en la ficha del mapa (hasta 3)."
+      : `${zones.length} zonas de este eclipse. Se resalta el mejor valor de cada fila; los porcentajes son lo habitual en cada lugar, no el pronóstico.`;
+    const table = node("table", "compare-table");
+    table.append(node("caption", "visually-hidden", "Comparación de zonas para observar el eclipse"));
+    const headRow = node("tr");
+    headRow.append(node("td"));
+    zones.forEach((location) => {
+      const cell = node("th");
+      cell.scope = "col";
+      const remove = node("button", "compare-remove", "Quitar");
+      remove.type = "button";
+      remove.setAttribute("aria-label", `Quitar ${location.name || "zona"} de la comparación`);
+      remove.addEventListener("click", () => toggleCompare(location));
+      cell.append(node("strong", "", location.name || "Zona sin nombre"), node("span", "location-country", locationCountry(location)), remove);
+      headRow.append(cell);
+    });
+    const head = node("thead");
+    head.append(headRow);
+    const body = node("tbody");
+    compareRows(selectedEvent).forEach((row) => {
+      const tr = node("tr");
+      const label = node("th", "", row.label);
+      label.scope = "row";
+      tr.append(label);
+      const candidates = zones.filter((location) => !row.climate || hasClimate(location));
+      const values = row.best ? candidates.map(row.value).filter(finite) : [];
+      const comparable = values.length >= 2 && Math.max(...values) !== Math.min(...values) && (!row.comparable || row.comparable(candidates));
+      const target = row.best === "max" ? Math.max(...values) : Math.min(...values);
+      zones.forEach((location) => {
+        const cell = node("td");
+        if (row.climate && !hasClimate(location)) cell.append(node("span", "unavailable", "Climatología pendiente"));
+        else cell.append(...row.cell(location));
+        if (comparable && row.value(location) === target && (!row.climate || hasClimate(location))) {
+          cell.classList.add("best");
+          cell.append(node("span", "best-tag", "Mejor"));
+        }
+        tr.append(cell);
+      });
+      body.append(tr);
+    });
+    const actions = node("tr", "compare-actions");
+    actions.append(node("td"));
+    zones.forEach((location) => {
+      const cell = node("td");
+      cell.append(destinationButton(location));
+      actions.append(cell);
+    });
+    body.append(actions);
+    table.append(head, body);
+    byId("compare-table").replaceChildren(table);
   }
 
   function visibleLocations() {
@@ -576,6 +710,7 @@
     const cdsCount = filtered.filter((location) => location.climate_source === "copernicus_cds_era5").length;
     const sourceNote = cdsCount ? ` Climatología ERA5; en ${cdsCount} ${cdsCount === 1 ? "zona" : "zonas"} se obtuvo de Copernicus por regiones.` : "";
     byId("locations-note").textContent = filtered.length ? `${filtered.length} zonas analizadas · ${preparedCount} con climatología. ${order}${sourceNote}` : "Los resultados aparecerán cuando estén preparados.";
+    renderCompare();
   }
 
   function project(longitude, latitude) {
@@ -805,7 +940,7 @@
     const card = node("button", "secondary-button", "Ver la tarjeta completa");
     card.type = "button";
     card.addEventListener("click", () => scrollToCard(location));
-    actions.append(choose, calendarButton(location, selectedEvent), card);
+    actions.append(choose, calendarButton(location, selectedEvent), compareButton(location), card);
     detail.append(actions);
   }
 
@@ -1010,8 +1145,8 @@
     });
     locations.forEach((location) => {
       if (!finite(location.latitude) || !finite(location.longitude)) return;
-      const label = `${location.name || "Zona"}, ${locationCountry(location)}${selectedEvent.event_family === "solar" ? `: ${formatted(location.obscuration_pct, " %")} de disco solar oculto` : `: Luna a ${formatted(location.body_altitude_deg, "°")}`}${hasClimate(location) ? "" : ". Climatología pendiente"}`;
-      const icon = window.L.divIcon({ className: `map-pin${hasClimate(location) ? "" : " pending"}`, html: "<span></span>", iconSize: [16, 16], iconAnchor: [8, 8] });
+      const label = markerLabel(location);
+      const icon = window.L.divIcon({ className: markerClass("map-pin", location), html: "<span></span>", iconSize: [16, 16], iconAnchor: [8, 8] });
       // keyboard: true hace el punto enfocable y Enter equivale a pulsarlo.
       const marker = window.L.marker([location.latitude, location.longitude], { icon, keyboard: true, title: label, riseOnHover: true });
       marker.bindTooltip(location.name || "", { permanent: true, direction: "right", offset: [8, 0], className: "map-pin-label", interactive: false });
@@ -1090,8 +1225,8 @@
     locations.forEach((location) => {
       if (!finite(location.latitude) || !finite(location.longitude)) return;
       const [x, y] = project(location.longitude, location.latitude);
-      const label = `${location.name || "Zona"}, ${locationCountry(location)}${selectedEvent.event_family === "solar" ? `: ${formatted(location.obscuration_pct, " %")} de disco solar oculto` : `: Luna a ${formatted(location.body_altitude_deg, "°")}`}${hasClimate(location) ? "" : ". Climatología pendiente"}`;
-      const group = svgNode("g", { class: `map-marker${hasClimate(location) ? "" : " pending"}`, transform: `translate(${x},${y})`, role: "button", tabindex: "0", "aria-label": `Ver ${label}`, "aria-pressed": "false" });
+      const label = markerLabel(location);
+      const group = svgNode("g", { class: markerClass("map-marker", location), transform: `translate(${x},${y})`, role: "button", tabindex: "0", "aria-label": `Ver ${label}`, "aria-pressed": "false" });
       group.dataset.locationKey = location._key;
       const title = svgNode("title");
       title.textContent = label;
@@ -1123,6 +1258,7 @@
     expanded = false;
     selectedLocation = null;
     destinationKey = null;
+    compareKeys = [];
     if (window.EclipseLive) window.EclipseLive.hide();
     byId("event-date").textContent = readableDate(selectedEvent.event_date);
     byId("event-title").textContent = eventTitle(selectedEvent);
@@ -1214,6 +1350,13 @@
     showMore.addEventListener("click", () => {
       expanded = !expanded;
       renderLocations();
+    });
+    byId("compare-clear").addEventListener("click", () => {
+      compareKeys = [];
+      renderLocations();
+      const location = locations.find((item) => item._key === selectedLocation);
+      if (location) showMapDetail(location);
+      byId("locations-title").focus({ preventScroll: true });
     });
     byId("destination-close").addEventListener("click", () => {
       const key = destinationKey;

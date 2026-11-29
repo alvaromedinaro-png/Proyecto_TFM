@@ -115,14 +115,16 @@ Un evento solo aparece como **preparado** si tiene al menos 15 años de históri
 
 **Cuenta atrás y calendario.** Bajo el título del eclipse se indican los días que faltan y la fecha desde la que habrá pronóstico real (16 días antes). «Añadir al calendario», en cada tarjeta y en la ficha del mapa, descarga un archivo `.ics` generado en el navegador con el máximo de esa zona, su fase y un aviso el día anterior; la hora va en UTC y el calendario la muestra en la hora local. El inicio y el fin son aproximados: se centran en el máximo y duran la fase calculada (mínimo 30 minutos).
 
-**Mapa.** El mapa de zonas usa teselas de Esri con [Leaflet](https://leafletjs.com/) y, encima, los países de una copia local de [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) a escala 1:110 millones, de dominio público. Sin conexión se dibuja solo con esa copia local. Sirve para situar destinos, no para representar la franja de visibilidad.
+**Comparar zonas.** «Comparar con otras zonas», en cada tarjeta y en la ficha del mapa, reúne hasta tres zonas del mismo eclipse en una tabla con una columna por zona. Se resalta el mejor valor de cada fila; la duración solo se compara entre zonas de la misma fase.
+
+**Mapa.** Cada punto se colorea según la categoría de cielo despejado habitual: verde azulado si es alta (≥ 50 %), ámbar si es media (25-50 %) y gris si es baja (< 25 %); los puntos huecos tienen la climatología pendiente. El mapa de zonas usa teselas de Esri con [Leaflet](https://leafletjs.com/) y, encima, los países de una copia local de [Natural Earth](https://www.naturalearthdata.com/about/terms-of-use/) a escala 1:110 millones, de dominio público. Sin conexión se dibuja solo con esa copia local. Sirve para situar destinos, no para representar la franja de visibilidad.
 
 ## Datos en el repositorio
 
 Se versionan:
 
 - los originales NASA, el nomenclátor GeoNames (`data/bronze/geonames/`, 3,4 MB) y la cartografía;
-- las respuestas climáticas de 2022 a 2026 del eclipse de ejemplo (`data/bronze/events/2027-08-02/`, unos 1,1 MB) y su resultado de referencia (`data/example/2027-08-02/`), para reconstruirlo sin red;
+- las respuestas climáticas de 2022 a 2026 del eclipse de ejemplo (`data/bronze/events/2027-08-02/`, unos 1,6 MB) y su resultado de referencia (`data/example/2027-08-02/`), para reconstruirlo sin red;
 - las capas Silver y Gold ligeras de todos los eventos, incluido el dataset de ML `planning_ml_dataset.csv`, generadas en una misma ejecución;
 - los resultados del experimento de ML (`data/gold/ml/`, unos 400 kB);
 - la máscara tierra-mar de ERA5 (`data/bronze/geography/era5_land_sea_mask.nc`, 780 kB) y el resumen de Copernicus por zona (`era5_zone_climate.csv` y su informe);

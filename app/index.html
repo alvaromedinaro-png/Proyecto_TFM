@@ -93,14 +93,17 @@
           <p id="map-selection" class="map-selection" role="status" aria-live="polite">Todos los países disponibles.</p>
           <div class="map-legend">
             <span><i class="legend-country" aria-hidden="true"></i> País con zonas disponibles</span>
-            <span><i class="legend-point" aria-hidden="true"></i> Con climatología</span>
+            <span>Cielo despejado habitual:</span>
+            <span><i class="legend-point clear-alta" aria-hidden="true"></i> Alta (≥ 50 %)</span>
+            <span><i class="legend-point clear-media" aria-hidden="true"></i> Media (25-50 %)</span>
+            <span><i class="legend-point clear-baja" aria-hidden="true"></i> Baja (&lt; 25 %)</span>
             <span><i class="legend-pending" aria-hidden="true"></i> Climatología pendiente</span>
           </div>
           <p class="map-note">Los puntos representan ubicaciones analizadas. El color de un país no significa que el eclipse se vea igual en todo su territorio.</p>
         </section>
         <div class="section-heading">
           <div>
-            <h3 id="locations-title">Ubicaciones para observar</h3>
+            <h3 id="locations-title" tabindex="-1">Ubicaciones para observar</h3>
             <p id="locations-note"></p>
           </div>
           <div class="heading-side">
@@ -113,6 +116,7 @@
               </select>
             </label>
             <span class="small-label">Hora local del lugar y UTC</span>
+            <a id="compare-jump" class="compare-jump" href="#compare-panel" hidden></a>
           </div>
         </div>
         <div id="locations" class="locations-grid"></div>
@@ -120,6 +124,17 @@
         <div class="more-container">
           <button id="show-more" class="secondary-button" type="button" hidden></button>
         </div>
+        <section id="compare-panel" class="compare-panel" aria-labelledby="compare-title" hidden>
+          <header class="compare-header">
+            <div>
+              <p class="eyebrow">Comparar</p>
+              <h3 id="compare-title">Zonas en la comparación</h3>
+              <p id="compare-note" aria-live="polite"></p>
+            </div>
+            <button type="button" id="compare-clear" class="secondary-button">Vaciar</button>
+          </header>
+          <div id="compare-table" class="compare-scroll" role="region" aria-labelledby="compare-title" tabindex="0"></div>
+        </section>
         <section id="destination-panel" class="destination-panel" aria-labelledby="destination-title" tabindex="-1" hidden>
           <header class="destination-header">
             <div>

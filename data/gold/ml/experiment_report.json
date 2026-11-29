@@ -29,7 +29,7 @@
     "data/gold/events/2029-06-26/location_ranking.csv": "bd36db9205cc6f83fbdf4b7a5510a223ba8717bd7aab5713aa747b89ceb50039",
     "data/gold/events/2029-07-11/location_ranking.csv": "6a89caa5ad37de94f3e6f6d8fe753eac549c1df002be2888ecc7df4413168f35"
   },
-  "script_sha256": "3d2dc17fce6e9b5d9dc05f3bcc2480578c503b8d314d99e296a7ce4f596e9522",
+  "script_sha256": "b935f890db54ed8618e5a580c9146f6a37702083cff08e538674cebd785d95ea",
   "scikit_learn_version": "1.9.1",
   "seed": 20260,
   "evaluable_rows": 3180,
