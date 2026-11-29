@@ -19,11 +19,12 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, urlparse
+from urllib.parse import parse_qs, unquote, urlparse
 import argparse
 import json
 import math
 import os
+import posixpath
 import re
 import threading
 import time
@@ -447,7 +448,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.end_headers()
             self.wfile.write(body)
             return
-        if not url.path.startswith(STATIC_PREFIXES):
+        # Se comprueba la ruta ya normalizada, como la resolverá SimpleHTTPRequestHandler:
+        # «/app/../src/...» o «/app/%2e%2e/...» no deben salir de la app.
+        if not posixpath.normpath(unquote(url.path)).startswith(STATIC_PREFIXES):
             self.send_error(404)
             return
         super().do_GET()

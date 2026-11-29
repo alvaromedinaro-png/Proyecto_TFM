@@ -146,7 +146,7 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 - **Cautela con la categoría media (7).** En la validación del experimento de ML, lo observado superó a lo previsto en unos 9 puntos en ese tramo, y el producto lo dice.
 - **«No es un pronóstico».** Aparece junto a la cifra principal. El chip ámbar del estado del evento (2) indica cuándo existirá un pronóstico real: 16 días antes. A partir de ahí se muestran los dos datos por separado, sin mezclarlos.
 - **Estados de los datos (2, 7).** Preparado, parcial y pendiente, con lo que significa cada uno. Una zona sin climatología muestra igualmente su fase y su hora, y nunca recibe datos de otro lugar.
-- **Resto de zonas agrupadas (7).** Las 258 zonas de este eclipse que quedan fuera del orden de destinos (su climatología viene de Copernicus, no de la base del ranking) se resumen en una línea con enlace que indica cuántas tienen totalidad (68, como Tarifa, Cádiz o Luxor), para que el usuario sepa que existen y pueda consultar su fase, su hora y su clima. Si una zona aún no tiene climatología, la línea lo dice.
+- **Resto de zonas (7).** En el mockup, las 258 zonas de este eclipse cuya climatología viene de Copernicus (68 con totalidad, como Tarifa, Cádiz o Luxor) se resumían en una línea aparte. En la aplicación aparecen en la lista y en el orden «Recomendado» como las demás, con la puntuación calculada con la misma fórmula, y la cabecera de la lista indica cuántas zonas usan esa fuente. Si una zona aún no tiene climatología, la tarjeta lo dice.
 - **Límite de la estimación (5).** Se recuerda que el cielo despejado se estima en celdas de unos 25 km y puede diferir de lo que se vea desde un punto concreto.
 - **Errores de carga.** Se mantienen los mensajes de la app actual: datos no encontrados, evento todavía sin preparar o país sin zonas que alcancen el 70 % de ocultación.
 - **Servicios en directo que fallan.** Las instancias públicas de OpenStreetMap se saturan a menudo: la app consulta tres a la vez y usa la primera que responde; si fallan todas, recurre a una búsqueda más rápida pero parcial (solo alojamientos con «hotel» en el nombre) y lo dice. Sin conexión, cada bloque lo indica sin afectar al resto de la página, y los enlaces a Google Maps y Booking siguen disponibles.
@@ -184,7 +184,7 @@ La incertidumbre es parte del resultado y se muestra donde aparece la cifra, no 
 | Porcentajes presentados como lo habitual del lugar y la época, no como pronóstico | ✔ | Ya implementado en las tarjetas, la ficha del mapa, la lista de zonas y la nota «Cómo leer la climatología» |
 | Modo noche con botón en la cabecera | ✔ | Ya implementado |
 | Botón flotante para volver arriba | ✔ | Ya implementado en el planificador y en la guía (`app/back-to-top.js`) |
-| Zonas de Copernicus agrupadas en una línea fuera del ranking (7) | ✔ | Ahora aparecen en la lista; la cabecera indica cuántas usan esa fuente |
+| Zonas de Copernicus visibles en la lista (7) | ✔ | En lugar de agruparlas en una línea, como en el mockup, aparecen en la lista y en el orden «Recomendado»; la cabecera indica cuántas usan esa fuente |
 | Desplazar el mapa ampliado arrastrando | ✔ | Ya implementado |
 | Guía de tipos de eclipse enlazada desde cada evento | ✔ | Ya implementado (`app/eclipses.html`) |
 | Zonas de la franja central aunque no estén en la lista NASA (Ceuta, Tarifa, Cádiz o Málaga en 2027) | ✔ | Ya implementado con GeoNames |
@@ -223,7 +223,7 @@ flowchart LR
 | Días cercanos | `climate_by_day` | Climatología ±2 días | Sí |
 | **Rango al 95 %** | `clear_range_pct`, `rain_range_pct` (de `clear_lower95`… o el mismo intervalo de Wilson en zonas de Copernicus) | `location_ranking.csv` | Sí |
 | **Categoría** | `clear_band`, `rain_band` | Mismos umbrales que el experimento de ML (25 % y 50 %), comprobado por un test | Sí |
-| **Orden recomendado** | `score` (`rank` ya se exporta) | `location_ranking.csv` | **Solo `rank`** |
+| **Orden recomendado** | `phase_priority`, `recommendation_score` (igual a `score`) | `location_ranking.csv` | Sí |
 | **Hora local** | `timezone` (IANA) | Localidad GeoNames más cercana del mismo país (Bronze, sin red) | Sí |
 
 La exportación ya incluye rango, categoría y zona horaria, sin nuevas descargas ni modelos nuevos; también exporta, para el orden «Recomendado», la prioridad de fase y la puntuación del Gold de cada zona (`phase_priority`, `recommendation_score`). En las zonas de Copernicus, que no están en el ranking del Gold, se calcula con la misma fórmula y los mismos pesos; un test comprueba que en los destinos del Gold coincide con su `score`. Tras cada cambio en `src/` se regeneran las salidas sin red y se comprueba con `python src/eclipse_pipeline.py --verify` que datos, informes y código siguen siendo de la misma versión. Si en el futuro un modelo supera a la climatología con la regla de selección del experimento de ML, solo cambiaría el origen de `clear_probability_pct` y `rain_probability_pct`: el frontal seguiría igual.

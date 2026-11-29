@@ -216,7 +216,9 @@ class AppServerTest(unittest.TestCase):
                 self.assertEqual(response.status, 200)
             with urllib.request.urlopen(f"{base}/api/status") as response:
                 self.assertIn(b'"prices": false', response.read())
-            for path in ("/src/app_server.py", "/requirements.txt", "/data/gold/batch_acquisition_report.json"):
+            for path in ("/src/app_server.py", "/requirements.txt", "/data/gold/batch_acquisition_report.json",
+                         "/app/../src/app_server.py", "/app/%2e%2e/.git/config",
+                         "/data/gold/planner_data.js/../../../src/app_server.py"):
                 with self.assertRaises(urllib.error.HTTPError) as error:
                     urllib.request.urlopen(base + path)
                 self.assertEqual(error.exception.code, 404)

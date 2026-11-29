@@ -119,7 +119,7 @@ La clasificación prioriza la fase astronómica y una cobertura de al menos 15 a
 - **Solares:** 40 % cielo despejado, 15 % ausencia de lluvia, 20 % ocultación, 15 % duración y 10 % altura del Sol.
 - **Lunares:** 45 % cielo despejado, 20 % ausencia de lluvia y 35 % altura de la Luna. La duración publicada es global, igual en todos los destinos, y no discrimina entre ellos.
 
-Si todos los candidatos tienen un pronóstico vigente a la hora del evento, se usa con los mismos pesos y `ranking_basis` lo indica. Los pesos son una decisión inicial explicable, pendiente de validación.
+Si todos los candidatos tienen un pronóstico vigente a la hora del evento, se usa con los mismos pesos y `ranking_basis` lo indica. Los pesos son una decisión inicial explicable; el orden que producen se valida, sin ajustarlos, en [Machine Learning](03_machine_learning.md#ranking-completo-tiempo-y-geometría-juntos).
 
 Además, por evento se guardan `destination_ranking.csv` (solo destinos terrestres), `astronomical_references.csv`, `climate_daily_summary.csv` (estadísticas a la hora del evento por día relativo), `climate_daily_conditions.csv` (mínimas, máximas y acumulados de 24 horas), `operational_forecast.csv`, `forecast_status.json` y `pipeline_quality_report.json`. Este último registra configuración, fallos, ausencias, pesos, papel de las columnas de ML, el SHA-256 de cada salida y el del código que la generó (`code_sha256`).
 
