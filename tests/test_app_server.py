@@ -4,6 +4,7 @@ from urllib.parse import parse_qs
 import tempfile
 import threading
 import unittest
+import unittest.mock
 import urllib.error
 import urllib.request
 
@@ -107,6 +108,18 @@ class AppServerTest(unittest.TestCase):
         self.assertTrue(all(params["currency"] == "EUR" and params["adults"] == 2 for params in rates))
         # La clave solo viaja a RapidAPI, nunca a los endpoints libres.
         self.assertTrue(all("X-RapidAPI-Key" not in headers for url, _, headers in client.calls if "rapidapi" not in url))
+
+    def test_prices_are_requested_in_batches(self):
+        client = FakeClient()
+        service = server.PriceService("clave", client, self.cache)
+        with unittest.mock.patch.object(server, "PRICED_HOTELS", 1):
+            first = service.prices(server.parse_query(query()))
+            second = service.prices(server.parse_query(query(offset=str(first["next_offset"]))))
+        self.assertEqual(([hotel["name"] for hotel in first["hotels"]], first["next_offset"]), (["Cerca"], 1))
+        self.assertEqual(([hotel["name"] for hotel in second["hotels"]], second["next_offset"]), (["Sin tarifa"], None))
+        # Cada lote solo pide las tarifas de sus alojamientos.
+        self.assertEqual(len([url for url, _, _ in client.calls if url.endswith("/api/rates")]), 2)
+        self.assertEqual(server.parse_query(query(offset="x"))["offset"], 0)
 
     def test_people_and_rooms_reach_the_rates_and_the_total(self):
         client = FakeClient()

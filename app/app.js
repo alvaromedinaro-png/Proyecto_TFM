@@ -31,6 +31,9 @@
   let selectedEvent = null;
   let locations = [];
   let countries = [];
+  // Eclipse solar sin ninguna zona que llegue al umbral: se muestran igualmente las zonas con algo
+  // de ocultación, avisando de ello. Guarda la ocultación máxima y dónde se alcanza.
+  let belowThreshold = null;
   let expanded = false;
   let selectedLocation = null;
   let destinationKey = null; // zona cuyo panel de destino está abierto
@@ -372,8 +375,13 @@
     return typeof location.country_name === "string" && location.country_name.trim() ? location.country_name : "País sin identificar";
   }
 
+  // Ocultación mínima de esta vista: el umbral general o, si ninguna zona lo alcanza, cualquiera visible.
+  function solarThreshold() {
+    return belowThreshold ? Number.MIN_VALUE : minSolarObscuration;
+  }
+
   function eligibleLocation(location) {
-    if (selectedEvent.event_family === "solar") return finite(location.obscuration_pct) && location.obscuration_pct >= minSolarObscuration;
+    if (selectedEvent.event_family === "solar") return finite(location.obscuration_pct) && location.obscuration_pct >= solarThreshold();
     return location.local_phase !== "none" && (!finite(location.body_altitude_deg) || location.body_altitude_deg > 0);
   }
 
@@ -417,7 +425,47 @@
     option.textContent = selectedEvent && selectedEvent.event_family === "lunar" ? "Altura de la Luna" : "Disco solar oculto";
   }
 
+  // Mayor ocultación solar entre las zonas guardadas de un eclipse y dónde se alcanza.
+  function bestObscuration(event) {
+    const best = (Array.isArray(event.locations) ? event.locations : [])
+      .filter((location) => finite(location.obscuration_pct) && location.obscuration_pct > 0)
+      .sort((a, b) => b.obscuration_pct - a.obscuration_pct)[0];
+    return best ? { pct: best.obscuration_pct, place: best.name || "", country: locationCountry(best) } : null;
+  }
+
+  // Eclipse que entró en la ventana de planificación después de exportar los datos.
+  function outsideExport(event) {
+    return typeof data.planning_end_exclusive === "string" && event.event_date >= data.planning_end_exclusive
+      && !(Array.isArray(event.locations) && event.locations.length);
+  }
+
+  function updateThresholdNotice() {
+    const notice = byId("threshold-notice");
+    if (!notice) return;
+    notice.replaceChildren();
+    notice.hidden = true;
+    if (belowThreshold) {
+      notice.hidden = false;
+      notice.append(node("strong", "", `Ninguna zona alcanza el ${formatted(minSolarObscuration, " %")} de disco solar oculto`),
+        node("p", "", `En este eclipse la Luna solo tapa una parte pequeña del Sol desde tierra firme: la mayor ocultación entre las zonas analizadas es del ${formatted(belowThreshold.pct, " %")} (${belowThreshold.place}). Se muestran igualmente como referencia, pero el cielo no llega a oscurecerse y el eclipse solo se aprecia con gafas homologadas. No suele compensar un viaje para verlo.`));
+    } else if (selectedEvent.event_family === "solar" && !bestObscuration(selectedEvent) && Array.isArray(selectedEvent.locations) && selectedEvent.locations.length) {
+      notice.hidden = false;
+      notice.append(node("strong", "", "No se ve desde las zonas analizadas"),
+        node("p", "", "La sombra de la Luna no alcanza ninguna de las ubicaciones con datos: el eclipse solo es visible en zonas sin población o en el océano."));
+    } else if (outsideExport(selectedEvent)) {
+      notice.hidden = false;
+      notice.append(node("strong", "", "Eclipse todavía sin datos"),
+        node("p", "", `Ha entrado en la ventana de planificación de tres años después de la última preparación de datos, que cubre los eclipses hasta el ${readableDate(data.planning_end_exclusive)} (excluido). Sus zonas y su climatología aparecerán en la próxima actualización.`));
+    }
+  }
+
   function prepareCountries() {
+    belowThreshold = null;
+    if (selectedEvent.event_family === "solar") {
+      const best = bestObscuration(selectedEvent);
+      if (best && best.pct < minSolarObscuration) belowThreshold = best;
+    }
+    updateThresholdNotice();
     locations = (Array.isArray(selectedEvent.locations) ? selectedEvent.locations : []).map((location, index) => ({
       ...location, _key: `${selectedEvent.event_id}-${index}`, _country: countryCode(location.country_code)
     })).filter(eligibleLocation);
@@ -436,7 +484,7 @@
       if (finite(location.obscuration_pct)) country.max_obscuration_pct = Math.max(finite(country.max_obscuration_pct) ? country.max_obscuration_pct : -Infinity, location.obscuration_pct);
       if (finite(location.body_altitude_deg)) country.max_body_altitude_deg = Math.max(finite(country.max_body_altitude_deg) ? country.max_body_altitude_deg : -Infinity, location.body_altitude_deg);
     });
-    countries = [...grouped.values()].filter((country) => selectedEvent.event_family === "lunar" || (finite(country.max_obscuration_pct) && country.max_obscuration_pct >= minSolarObscuration));
+    countries = [...grouped.values()].filter((country) => selectedEvent.event_family === "lunar" || (finite(country.max_obscuration_pct) && country.max_obscuration_pct >= solarThreshold()));
     const metric = selectedEvent.event_family === "solar" ? "max_obscuration_pct" : "max_body_altitude_deg";
     countries.sort((a, b) => (finite(b[metric]) ? b[metric] : -Infinity) - (finite(a[metric]) ? a[metric] : -Infinity) || collator.compare(a.country_name, b.country_name));
     countrySelect.replaceChildren();
@@ -451,7 +499,9 @@
     });
     countrySelect.disabled = countries.length === 0;
     countrySelect.value = "all";
-    byId("country-note").textContent = selectedEvent.event_family === "solar"
+    byId("country-note").textContent = belowThreshold
+      ? `Países ordenados por la mayor ocultación solar entre sus zonas analizadas. Ninguna llega al ${formatted(minSolarObscuration, " %")}, así que se muestran todas las que ven algo del eclipse.`
+      : selectedEvent.event_family === "solar"
       ? `Países ordenados por la mayor ocultación solar entre sus zonas analizadas. Se muestran países y zonas con al menos un ${formatted(minSolarObscuration, " %")} de disco solar oculto; el porcentaje varía dentro de cada país.`
       : "Países y zonas ordenados por la altura de la Luna en el máximo global. En los eclipses lunares no se utiliza un porcentaje de ocultación solar.";
   }
@@ -588,6 +638,12 @@
     if (again) again.focus({ preventScroll: true });
   }
 
+  // El botón flotante solo se ve si hay zonas en la comparación y la tabla no está ya en pantalla.
+  let compareInView = false;
+  function updateCompareFloat() {
+    byId("compare-float").hidden = byId("compare-panel").hidden || compareInView;
+  }
+
   // Contenido de una fila: se reutilizan las mismas piezas de la tarjeta (hora local, rango y categoría).
   function statContent(item) {
     return [...item.querySelector("dd").childNodes];
@@ -623,6 +679,10 @@
     panel.hidden = zones.length === 0;
     jump.hidden = zones.length === 0;
     jump.textContent = `Ver la comparación (${zones.length})`;
+    const float = byId("compare-float");
+    float.textContent = `Ver comparación (${zones.length}/${maxCompare})`;
+    float.setAttribute("aria-label", `Ir a la comparación: ${zones.length} de ${maxCompare} zonas`);
+    updateCompareFloat();
     if (!zones.length) return;
     byId("compare-note").textContent = zones.length === 1
       ? "Añade otra zona con «Comparar con otras zonas» en su tarjeta o en la ficha del mapa (hasta 3)."
@@ -691,9 +751,13 @@
     if (!filtered.length) {
       const rawLocations = Array.isArray(selectedEvent.locations) ? selectedEvent.locations : [];
       const thresholdEmpty = selectedEvent.event_family === "solar" && rawLocations.length > 0;
+      const outside = outsideExport(selectedEvent);
       empty.replaceChildren(
-        node("strong", "", selectedCountry ? "Zonas pendientes de preparar" : thresholdEmpty ? `Sin zonas que alcancen el ${formatted(minSolarObscuration, " %")}` : "Ubicaciones pendientes de preparar"),
-        node("p", "", selectedCountry ? "Este país figura entre los resultados astronómicos, pero sus zonas todavía no están incluidas en esta descarga." : thresholdEmpty ? "Ninguna de las ubicaciones guardadas alcanza el umbral de ocultación solar de esta vista." : "El eclipse está en el catálogo. Sus ubicaciones y datos meteorológicos todavía no están disponibles en esta descarga.")
+        node("strong", "", selectedCountry ? "Zonas pendientes de preparar" : thresholdEmpty ? "Sin zonas desde las que se vea" : outside ? "Eclipse todavía sin datos" : "Ubicaciones pendientes de preparar"),
+        node("p", "", selectedCountry ? "Este país figura entre los resultados astronómicos, pero sus zonas todavía no están incluidas en esta descarga."
+          : thresholdEmpty ? "La sombra de la Luna no alcanza ninguna de las ubicaciones analizadas."
+          : outside ? `Los datos preparados cubren los eclipses hasta el ${readableDate(data.planning_end_exclusive)} (excluido). Este se añadirá con sus zonas y su climatología en la próxima actualización.`
+          : "El eclipse está en el catálogo. Sus ubicaciones y datos meteorológicos todavía no están disponibles en esta descarga.")
       );
     }
     const shown = expanded ? filtered : filtered.slice(0, 3);
@@ -937,10 +1001,10 @@
     }
     const actions = node("div", "map-detail-actions");
     const choose = destinationButton(location);
-    const card = node("button", "secondary-button", "Ver la tarjeta completa");
+    const card = node("button", "secondary-button", "Ver tarjeta completa");
     card.type = "button";
     card.addEventListener("click", () => scrollToCard(location));
-    actions.append(choose, calendarButton(location, selectedEvent), compareButton(location), card);
+    actions.append(choose, compareButton(location), calendarButton(location, selectedEvent), card);
     detail.append(actions);
   }
 
@@ -1272,7 +1336,7 @@
     if (selectedEvent.event_family === "lunar") notes.push("La altura de la Luna se calcula en el máximo global. La duración publicada corresponde a la fase lunar global.");
     else notes.push("La ocultación y la duración corresponden a cada ubicación; la fase visible puede variar entre destinos.");
     if (status === "partial") notes.push("Parte de la climatología está pendiente de preparar.");
-    if (status === "pending") notes.push("El evento está incluido en el catálogo, con su preparación pendiente.");
+    if (status === "pending" && !outsideExport(selectedEvent)) notes.push("El evento está incluido en el catálogo, con su preparación pendiente.");
     if (typeof selectedEvent.ranking_basis_warning === "string") notes.push(selectedEvent.ranking_basis_warning);
     byId("event-note").textContent = notes.join(" ");
     const rawForecast = selectedEvent.forecast_status;
@@ -1291,7 +1355,15 @@
     const filtered = events.filter((event) => familySelect.value === "all" || event.event_family === familySelect.value);
     eventSelect.replaceChildren();
     filtered.forEach((event) => {
-      const option = node("option", "", eventLabel(event));
+      // Se avisa en el propio desplegable de los eclipses que no ofrecerán destinos buenos.
+      let suffix = "";
+      if (outsideExport(event)) suffix = " · aún sin datos";
+      else if (event.event_family === "solar" && Array.isArray(event.locations) && event.locations.length) {
+        const best = bestObscuration(event);
+        if (!best) suffix = " · no visible en zonas analizadas";
+        else if (best.pct < minSolarObscuration) suffix = ` · máx. ${formatted(best.pct, " %")} oculto`;
+      }
+      const option = node("option", "", `${eventLabel(event)}${suffix}`);
       option.value = event.event_id;
       eventSelect.append(option);
     });
@@ -1351,6 +1423,17 @@
       expanded = !expanded;
       renderLocations();
     });
+    byId("compare-float").addEventListener("click", () => {
+      const panel = byId("compare-panel");
+      panel.scrollIntoView({ behavior: "smooth", block: "start" });
+      byId("compare-title").focus({ preventScroll: true });
+    });
+    if ("IntersectionObserver" in window) {
+      new IntersectionObserver(([entry]) => {
+        compareInView = entry.isIntersecting;
+        updateCompareFloat();
+      }).observe(byId("compare-panel"));
+    }
     byId("compare-clear").addEventListener("click", () => {
       compareKeys = [];
       renderLocations();

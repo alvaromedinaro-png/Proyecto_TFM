@@ -126,9 +126,14 @@ def parse_query(query):
         radius = min(MAX_RADIUS_KM, max(1.0, float(one("radius_km") or 8)))
     except ValueError:
         radius = 8.0
+    # Desde qué alojamiento de la lista se consultan tarifas: «Consultar más precios» pide el siguiente lote.
+    try:
+        offset = min(LIST_LIMIT, max(0, int(one("offset") or 0)))
+    except ValueError:
+        offset = 0
     return {"name": name, "country": country, "lat": lat, "lon": lon,
             "checkin": checkin.isoformat(), "checkout": checkout.isoformat(), "radius_km": radius,
-            "adults": adults, "rooms": rooms}
+            "adults": adults, "rooms": rooms, "offset": offset}
 
 
 def nearest_location(items, name, lat, lon, from_hotel=False):
@@ -308,7 +313,11 @@ class PriceService:
             # Si la localidad encontrada no tiene alojamientos cerca del punto, probablemente no es la correcta.
             return {"status": "no_hotels", "location": location}
         # Primero los alojamientos con opiniones (casi siempre tienen tarifas) y, dentro, los más cercanos.
-        selected = sorted(hotels, key=lambda hotel: ((hotel["reviews"] or 0) < MIN_REVIEWS, hotel["distance_km"]))[:PRICED_HOTELS]
+        # Cada tarifa es una llamada a Xotelo, así que se consultan por lotes de PRICED_HOTELS.
+        ordered = sorted(hotels, key=lambda hotel: ((hotel["reviews"] or 0) < MIN_REVIEWS, hotel["distance_km"]))
+        offset = params.get("offset", 0)
+        selected = ordered[offset:offset + PRICED_HOTELS]
+        next_offset = offset + len(selected) if offset + len(selected) < len(ordered) else None
         with ThreadPoolExecutor(max_workers=6) as pool:
             results = list(pool.map(lambda hotel: self._safe_rates(hotel, params), selected))
         checkin = date.fromisoformat(params["checkin"])
@@ -323,7 +332,7 @@ class PriceService:
         return {"status": "ok", "currency": CURRENCY, "nights": nights, "location": location,
                 "checkin": params["checkin"], "checkout": params["checkout"],
                 "adults": params["adults"], "rooms": params["rooms"],
-                "hotels": selected, "total_nearby": len(hotels),
+                "hotels": selected, "total_nearby": len(hotels), "offset": offset, "next_offset": next_offset,
                 "days_ahead": (checkin - datetime.now(timezone.utc).date()).days,
                 "retrieved_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
 

@@ -150,7 +150,7 @@ button, select { font: inherit; }
 a { color: var(--teal); text-underline-offset: 3px; }
 button, select, a { -webkit-tap-highlight-color: transparent; }
 :focus-visible { outline: 3px solid var(--focus); outline-offset: 4px; }
-.page-shell { max-width: 1300px; margin: 0 auto; padding: 0 40px; }
+.page-shell { max-width: 1440px; margin: 0 auto; padding: 0 40px; }
 .skip-link { position: fixed; top: -100px; left: 16px; z-index: 10; padding: 12px 18px; background: var(--white); border: 2px solid var(--teal); border-radius: 8px; }
 .skip-link:focus { top: 12px; }
 .site-header { display: flex; align-items: center; justify-content: space-between; padding: 30px 0; border-bottom: 1px solid var(--line); gap: 20px; }
@@ -238,8 +238,9 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .map-button:hover { background: var(--teal-soft); }
 .map-button:disabled { opacity: .45; cursor: default; }
 .map-reset { width: auto; padding: 0 11px; font-size: 11px; font-weight: 650; }
-.map-body { display: grid; grid-template-columns: minmax(0, 1fr) 320px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
-.map-container { width: 100%; background: var(--map-sea); aspect-ratio: 2 / 1; max-height: 520px; position: relative; overflow: hidden; }
+.map-body { display: grid; grid-template-columns: minmax(0, 1fr) 360px; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+/* Alto según la ventana: el mapa aprovecha la pantalla sin obligar a hacer scroll dentro de la ficha */
+.map-container { width: 100%; background: var(--map-sea); height: clamp(480px, 74vh, 780px); position: relative; overflow: hidden; }
 .map-detail { border-left: 1px solid var(--line); padding: 18px 18px 16px; font-size: 12px; overflow-y: auto; background: var(--white); height: 0; min-height: 100%; } /* la altura la marca el mapa */
 .map-detail-hint strong, .map-detail-cluster > strong { display: block; font-size: 14px; margin-bottom: 6px; }
 .map-detail-hint p, .map-detail-cluster > p { margin: 0 0 10px; color: var(--muted); }
@@ -249,7 +250,11 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .map-detail-stats .stat dd { font-size: 15px; }
 .map-detail-stats.climate { padding-top: 12px; border-top: 1px solid var(--line); }
 .map-detail .climate-pending { margin: 0 0 12px; color: var(--muted); }
-.map-detail-actions { display: flex; flex-direction: column; gap: 8px; }
+/* Botones siempre visibles al pie de la ficha, en dos columnas, sin tener que bajar dentro de ella */
+.map-detail { display: flex; flex-direction: column; }
+.map-detail-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; position: sticky; bottom: -16px; margin: auto -18px -16px; padding: 12px 18px 16px; background: var(--white); border-top: 1px solid var(--line); }
+.map-detail-actions .destination-button, .map-detail-actions .compare-button { grid-column: 1 / -1; }
+.map-detail-actions > * { margin-top: 0 !important; padding: 8px 6px; }
 .map-detail-actions .destination-button { margin-top: 0; }
 .map-detail-actions .secondary-button { width: 100%; }
 .cluster-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
@@ -341,6 +346,10 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
 .reading-note h3 { font-size: 13px; margin: 0 0 6px; font-weight: 650; }
 .reading-note p { margin: 0 0 7px; color: var(--muted); font-size: 11px; max-width: 980px; }
 .reading-note p:last-child { margin-bottom: 0; }
+.threshold-notice { max-width: 870px; margin: -12px 0 26px; padding: 12px 16px; border-left: 4px solid var(--amber); border-radius: 8px; background: var(--warn-soft); color: var(--ink); font-size: 13px; }
+.threshold-notice[hidden] { display: none; }
+.threshold-notice strong { display: block; margin-bottom: 3px; }
+.threshold-notice p { margin: 0; }
 .empty-state { padding: 28px; border: 1px dashed var(--dashed); border-radius: 10px; color: var(--muted); background: var(--empty-bg); font-size: 14px; margin-top: 20px; }
 .empty-state strong { display: block; color: var(--ink); font-size: 17px; margin-bottom: 7px; }
 
@@ -383,7 +392,8 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
 .destination-header .eyebrow { margin-bottom: 5px; }
 .destination-header h3 { margin: 0 0 6px; font-size: 22px; font-weight: 650; line-height: 1.25; overflow-wrap: anywhere; }
 .destination-header p { margin: 0; color: var(--muted); font-size: 12px; max-width: 720px; }
-.destination-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); gap: 24px; align-items: start; }
+/* Una sola columna: el pronóstico arriba y el alojamiento, con su mapa, a todo el ancho del panel */
+.destination-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-items: start; }
 .live-block h4 { margin: 0 0 12px; font-size: 14px; font-weight: 650; }
 .live-message { padding: 16px 18px; border: 1px dashed var(--dashed); border-radius: 10px; background: var(--muted-soft); font-size: 12px; color: var(--muted); }
 .live-message strong { display: block; color: var(--ink); font-size: 14px; margin-bottom: 4px; }
@@ -403,7 +413,66 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
 .action-link { display: inline-block; padding: 8px 13px; border: 1px solid var(--button-line); border-radius: 7px; background: var(--button); font-size: 12px; font-weight: 650; text-decoration: none; }
 .action-link.primary { background: var(--teal); border-color: var(--teal); color: var(--white); }
 .action-link:hover { border-color: var(--teal); }
-.lodging-map { height: 320px; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--map-sea); z-index: 0; }
+/* Filtros de alojamiento, encima del mapa */
+.lodging-filters { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin: 0 0 10px; font-size: 12px; }
+.lodging-filters[hidden] { display: none; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.filter-chip { font: inherit; font-size: 12px; font-weight: 600; padding: 5px 11px; border-radius: 30px; border: 1px solid var(--line); background: var(--white); color: var(--ink); cursor: pointer; }
+.filter-chip:hover { border-color: var(--teal); }
+.filter-chip[aria-pressed="true"] { background: var(--teal); border-color: var(--teal); color: var(--white); }
+.filter-chip small { font-size: 10px; opacity: .75; margin-left: 3px; }
+.filter-field { display: flex; align-items: center; gap: 6px; color: var(--muted); font-weight: 600; white-space: nowrap; }
+.price-pin-anchor.nearest .price-pin { background: var(--accent); border-color: #fff; color: #fff; z-index: 900; }
+.filter-field select { font: inherit; font-size: 12px; color: var(--ink); background: var(--white); border: 1px solid var(--line); border-radius: 7px; padding: 4px 6px; }
+.filter-field input { accent-color: var(--teal); }
+.filter-field[hidden] { display: none; }
+.filter-chip:focus-visible, .filter-field select:focus-visible, .filter-field input:focus-visible, .more-prices:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.more-prices { font: inherit; font-size: 12px; font-weight: 650; margin: 10px 0 0; padding: 7px 14px; border-radius: 7px; border: 1px solid var(--teal); background: var(--teal-soft); color: var(--teal); cursor: pointer; }
+.more-prices:hover { background: var(--teal); color: var(--white); }
+.more-prices:disabled { opacity: .6; cursor: default; }
+.lodging-map { height: clamp(460px, 70vh, 720px); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--map-sea); z-index: 0; font: inherit; }
+.lodging-map .leaflet-control-attribution { max-width: calc(100% - 64px); background: color-mix(in srgb, var(--white) 85%, transparent); color: var(--muted); font-size: 10px; }
+.lodging-map .leaflet-control-attribution a { color: var(--teal); }
+/* Pines del mapa del destino */
+.lodging-pin { display: grid; place-items: center; background: var(--teal); border: 2px solid #fff; border-radius: 50%; box-shadow: 0 1px 4px #0005; color: #fff; cursor: pointer; transition: transform .12s; }
+.lodging-pin svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.lodging-pin:hover, .lodging-pin.near { transform: scale(1.15); }
+.lodging-pin.nearest { background: var(--accent); transform: scale(1.3); z-index: 900 !important; }
+.site-pin { background: #17323e; border: 3px solid #e9b44c; border-radius: 50%; box-shadow: 0 0 0 2px #fff, 0 0 10px 2px #e9b44caa; }
+.ref-pin { cursor: grab; }
+.ref-pin span { position: absolute; left: 3px; top: 1px; width: 24px; height: 24px; background: #e03131; border: 2px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: -1px 1px 4px #0006; }
+.ref-pin span::after { content: ""; position: absolute; inset: 7px; background: #fff; border-radius: 50%; }
+/* Tarjeta «más cercano» sobre el mapa: compacta, solo el más cercano salvo que se despliegue */
+.leaflet-control.nearby-card { width: min(290px, calc(100vw - 90px)); margin: 0 0 10px 10px; padding: 8px 10px 6px; background: color-mix(in srgb, var(--white) 94%, transparent); color: var(--ink); border: 1px solid var(--line); border-radius: 11px; box-shadow: 0 2px 10px #0003; font-size: 12px; line-height: 1.3; cursor: auto; }
+.nearby-card[hidden] { display: none; }
+.nearby-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 2px 2px; }
+.nearby-label { color: var(--teal); font-size: 10px; font-weight: 750; letter-spacing: .05em; text-transform: uppercase; }
+.nearby-toggle, .nearby-link { all: unset; cursor: pointer; color: var(--teal); font-size: 11px; font-weight: 700; }
+.nearby-toggle:hover, .nearby-link:hover { text-decoration: underline; }
+.nearby-toggle:focus-visible, .nearby-link:focus-visible, .nearby-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.nearby-list { list-style: none; margin: 0; padding: 0; }
+.nearby-list li + li { border-top: 1px solid var(--line); }
+.nearby-card.collapsed .nearby-list li:not(.first) { display: none; }
+.nearby-row { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 2px; border-radius: 6px; }
+.nearby-row:hover .nearby-name { color: var(--teal); }
+.nearby-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.nearby-list li.first .nearby-name { font-size: 14px; font-weight: 750; }
+.nearby-pill { flex-shrink: 0; padding: 1px 8px; border-radius: 30px; background: var(--teal-soft); color: var(--teal); font-size: 11px; font-weight: 700; }
+.nearby-list li.first .nearby-pill { background: var(--accent); color: #fff; }
+/* Debajo del mapa */
+.nearby-hint { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 6px 2px 0; font-size: 11px; }
+.nearby-hint[hidden] { display: none; }
+.nearby-note { flex: 1 1 260px; color: var(--muted); }
+.nearby-note.warn { color: var(--amber); font-weight: 600; }
+.nearby-actions { display: flex; flex-wrap: wrap; gap: 4px 14px; }
+/* En modo noche el mapa claro se atenúa para no deslumbrar */
+:root[data-theme="dark"] .lodging-map .leaflet-gl-layer { filter: brightness(.8) contrast(1.05); }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .lodging-map .leaflet-gl-layer { filter: brightness(.8) contrast(1.05); }
+}
+.lodging-around { all: unset; cursor: pointer; align-self: flex-start; margin-top: 2px; color: var(--teal); font-size: 11px; font-weight: 600; }
+.lodging-around:hover { text-decoration: underline; }
+.lodging-around:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .lodging-status { margin: 10px 0 8px; font-size: 12px; color: var(--muted); }
 .lodging-status.error { color: var(--amber); }
 .lodging-list { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
@@ -553,6 +622,7 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
   .destination-grid { grid-template-columns: 1fr; }
   .map-body { grid-template-columns: 1fr; }
   .map-detail { border-left: 0; border-top: 1px solid var(--line); height: auto; min-height: 0; max-height: 440px; }
+  .map-container { height: clamp(420px, 60vh, 600px); }
 }
 @media (max-width: 700px) {
   .page-shell { padding: 0 18px; }
@@ -564,7 +634,7 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
   .destination-header { flex-direction: column; gap: 10px; }
   .destination-header h3 { font-size: 19px; }
   .forecast-stats { grid-template-columns: 1fr 1fr; }
-  .lodging-map { height: 260px; }
+  .lodging-map { height: clamp(380px, 65vh, 520px); }
   .lodging-list { grid-template-columns: 1fr; }
   .stay-field:not(.narrow) { flex: 1 1 130px; }
   .stay-field:not(.narrow) input { width: 100%; }
@@ -595,7 +665,7 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
   .map-controls { gap: 4px; }
   .map-button { width: 30px; height: 30px; }
   .map-reset { width: auto; padding: 0 8px; }
-  .map-container { aspect-ratio: 1.25 / 1; }
+  .map-container { height: auto; aspect-ratio: 1.25 / 1; }
   .map-selection { margin: 12px 18px 8px; }
   .map-legend { margin: 0 18px 10px; gap: 7px 14px; }
   .map-note { margin: 0 18px 16px; }
@@ -609,6 +679,12 @@ summary { color: var(--teal); cursor: pointer; font-size: 11px; font-weight: 650
   select, .secondary-button, .theme-toggle { transition: background-color .15s, border-color .15s; }
 }
 
+/* Acceso flotante a la comparación: visible mientras haya zonas y la tabla no esté en pantalla. */
+.compare-float { position: fixed; left: 50%; transform: translateX(-50%); bottom: 24px; z-index: 1100; display: inline-flex; align-items: center; gap: 8px; height: 40px; padding: 0 16px; border: 1px solid var(--teal); border-radius: 30px; background: var(--teal); color: var(--white); font: inherit; font-size: 12px; font-weight: 650; cursor: pointer; box-shadow: 0 2px 10px #0000002e; }
+.compare-float:hover { filter: brightness(1.08); }
+.compare-float[hidden] { display: none; }
+@media (max-width: 700px) { .compare-float { bottom: 14px; height: 44px; } }
+@media print { .compare-float { display: none; } }
 /* Botón flotante para volver arriba (back-to-top.js). */
 .back-to-top { position: fixed; right: 24px; bottom: 24px; z-index: 1100; display: inline-flex; align-items: center; gap: 6px; height: 40px; padding: 0 15px; border: 1px solid var(--button-line); border-radius: 30px; background: var(--button); color: var(--ink); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 10px #0000002e; opacity: 0; visibility: hidden; transform: translateY(8px); }
 .back-to-top span[aria-hidden] { font-size: 15px; line-height: 1; }

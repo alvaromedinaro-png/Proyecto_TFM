@@ -8,8 +8,10 @@
   <script src="theme.js"></script>
   <script src="back-to-top.js" defer></script>
   <!-- Mapas con teselas (Leaflet): el de zonas y el del destino. Sin conexión el de zonas se dibuja
-       con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. -->
+       con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. El mapa
+       vectorial del destino (MapLibre GL + OpenFreeMap) lo carga live.js al abrir un destino. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous" defer></script>
   <script src="../data/gold/planner_data.js" defer></script>
@@ -74,6 +76,7 @@
           <span id="event-status" class="status-badge"></span>
         </header>
         <p id="event-note" class="event-note"></p>
+        <div id="threshold-notice" class="threshold-notice" role="note" hidden></div>
         <section class="map-panel" aria-labelledby="map-title">
           <div class="map-heading">
             <div>
@@ -128,7 +131,7 @@
           <header class="compare-header">
             <div>
               <p class="eyebrow">Comparar</p>
-              <h3 id="compare-title">Zonas en la comparación</h3>
+              <h3 id="compare-title" tabindex="-1">Zonas en la comparación</h3>
               <p id="compare-note" aria-live="polite"></p>
             </div>
             <button type="button" id="compare-clear" class="secondary-button">Vaciar</button>
@@ -161,7 +164,9 @@
                 <p id="stay-error" class="stay-error" role="alert" hidden></p>
               </form>
               <div id="lodging-links" class="lodging-links"></div>
+              <div id="lodging-filters" class="lodging-filters" role="group" aria-label="Filtrar alojamientos" hidden></div>
               <div id="lodging-map" class="lodging-map" role="region" aria-label="Mapa de alojamientos cercanos"></div>
+              <p id="nearby-hint" class="nearby-hint" hidden></p>
               <div id="lodging-prices" class="lodging-prices" aria-live="polite"></div>
               <h5 class="prices-heading">Todos los alojamientos cercanos (OpenStreetMap)</h5>
               <p id="lodging-status" class="lodging-status" role="status" aria-live="polite"></p>
@@ -183,11 +188,12 @@
     </main>
 
     <footer class="site-footer">
-      <p>Fuentes: <a href="https://eclipse.gsfc.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA GSFC</a> · <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>) · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>) · Mapa: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a> · Alojamientos: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> (ODbL) · Teselas: <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> · Fotos: TripAdvisor y <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> (licencia de cada autor)</p>
+      <p>Fuentes: <a href="https://eclipse.gsfc.nasa.gov/" target="_blank" rel="noopener noreferrer">NASA GSFC</a> · <a href="https://www.geonames.org/" target="_blank" rel="noopener noreferrer">GeoNames</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>) · <a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a> (<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener noreferrer">CC BY 4.0</a>) · Mapa: <a href="https://www.naturalearthdata.com/" target="_blank" rel="noopener noreferrer">Natural Earth</a> · Alojamientos: <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">OpenStreetMap</a> (ODbL) · Mapa del destino: <a href="https://openfreemap.org/" target="_blank" rel="noopener noreferrer">OpenFreeMap</a> y <a href="https://www.openmaptiles.org/" target="_blank" rel="noopener noreferrer">OpenMapTiles</a> · Teselas: <a href="https://www.esri.com/" target="_blank" rel="noopener noreferrer">Esri</a> · Fotos: TripAdvisor y <a href="https://commons.wikimedia.org/" target="_blank" rel="noopener noreferrer">Wikimedia Commons</a> (licencia de cada autor)</p>
       <p id="prepared-at">Datos preparados para consulta local.</p>
     </footer>
   </div>
   <noscript><p class="noscript-note">Activa JavaScript en el navegador para utilizar el selector local.</p></noscript>
+  <button type="button" id="compare-float" class="compare-float" hidden></button>
   <button type="button" id="back-to-top" class="back-to-top" aria-label="Volver arriba" title="Volver arriba" hidden><span aria-hidden="true">↑</span><span class="back-to-top-label">Arriba</span></button>
 </body>
 </html>
