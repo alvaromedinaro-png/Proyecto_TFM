@@ -10,19 +10,19 @@
   <meta property="og:description" content="Eclipses solares y lunares de los próximos tres años: zonas de observación, climatología histórica, ranking de destinos, pronóstico y alojamientos.">
   <meta property="og:image" content="https://alvaromedinaro-png.github.io/Proyecto_TFM/app/img/eclipses/solar-total.jpg">
   <title>Planificador de eclipses</title>
-  <script src="theme.js"></script>
-  <script src="back-to-top.js" defer></script>
+  <script src="theme.js?v=20261221-2"></script>
+  <script src="back-to-top.js?v=20261221-2" defer></script>
   <!-- Mapas con teselas (Leaflet): el de zonas y el del destino. Sin conexión el de zonas se dibuja
        con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. El mapa
        vectorial del destino (MapLibre GL + OpenFreeMap) lo carga live.js al abrir un destino. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=20261221-2">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous" defer></script>
   <script src="../data/gold/planner_data.js" defer></script>
-  <script src="world-map.js" defer></script>
-  <script src="live.js" defer></script>
-  <script src="app.js" defer></script>
+  <script src="world-map.js?v=20261221-2" defer></script>
+  <script src="live.js?v=20261221-2" defer></script>
+  <script src="app.js?v=20261221-2" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#event-selector">Ir al selector de eclipses</a>
@@ -131,8 +131,9 @@
           </div>
         </div>
         <div class="locations-tools">
+          <!-- El icono lleva width/height propios: sin ellos, un CSS antiguo o en caché lo expandiría al 100 %. -->
           <div class="location-search" role="search">
-            <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.3 15.3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.3 15.3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
             <label class="visually-hidden" for="location-search-input">Buscar una ubicación por su nombre</label>
             <input type="search" id="location-search-input" placeholder="Buscar una ciudad o zona…" autocomplete="off">
             <button type="button" id="location-search-clear" class="search-clear" aria-label="Limpiar la búsqueda" hidden>×</button>
