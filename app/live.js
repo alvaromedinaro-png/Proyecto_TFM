@@ -29,6 +29,7 @@ window.EclipseLive = (() => {
     apartment: "Apartamento", chalet: "Casa rural", camp_site: "Camping"
   };
   const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
+  const integer = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 0 });
   const longDate = new Intl.DateTimeFormat("es-ES", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
   const lodgingCache = new Map();
   const byId = (id) => document.getElementById(id);
@@ -834,6 +835,19 @@ window.EclipseLive = (() => {
     return Boolean(hotel.price && finite(hotel.price.min));
   }
 
+  // Solo hay reseña real si Xotelo/TripAdvisor trae una nota válida y al menos una opinión.
+  // Sin reseñas no se muestra una puntuación: un 0 parecería una valoración pésima.
+  function hasReview(hotel) {
+    return Boolean(hotel && finite(hotel.rating) && hotel.rating > 0 && hotel.rating <= 5
+      && finite(hotel.reviews) && hotel.reviews > 0);
+  }
+
+  function reviewText(hotel) {
+    if (!hasReview(hotel)) return "";
+    const source = hotel.review_source || "TripAdvisor";
+    return `★ ${number.format(hotel.rating)}/5 · ${integer.format(hotel.reviews)} ${hotel.reviews === 1 ? "reseña" : "reseñas"} en ${source}`;
+  }
+
   // Alojamientos con precio que cumplen los filtros (tipo y precio máximo), sin los de precio atípico.
   function pricedVisible() {
     if (!priceView) return [];
@@ -1101,7 +1115,10 @@ window.EclipseLive = (() => {
   const priceSorters = {
     price: (a, b) => a.price.min - b.price.min || a.distance_km - b.distance_km,
     distance: (a, b) => a.distance_km - b.distance_km,
-    rating: (a, b) => (finite(b.rating) ? b.rating : 0) - (finite(a.rating) ? a.rating : 0) || (b.reviews || 0) - (a.reviews || 0)
+    // Sin reseñas va detrás de cualquier nota real, aunque sea baja; a igual nota manda el
+    // número de opiniones y, después, el precio más bajo.
+    rating: (a, b) => (hasReview(b) ? b.rating : -1) - (hasReview(a) ? a.rating : -1)
+      || (b.reviews || 0) - (a.reviews || 0) || a.price.min - b.price.min
   };
 
   // Lista y pines de precios según los filtros. Las tarifas atípicas van al final y no tienen pin.
@@ -1123,6 +1140,10 @@ window.EclipseLive = (() => {
       ...all.filter((hotel) => hasPrice(hotel) && hotel.price.outlier && groupOk(hotel) && priceOk(hotel)).sort(sorter)
     ];
     const cheapest = priced.slice().sort(priceSorters.price)[0];
+    // El distintivo no premia una nota alta sostenida por dos opiniones: exige al menos 20
+    // reseñas reales y un precio no marcado como atípico.
+    const bestReviewed = shown.filter((hotel) => !hotel.price.outlier && hasReview(hotel) && hotel.reviews >= 20)
+      .sort((a, b) => b.rating - a.rating || b.reviews - a.reviews || a.price.min - b.price.min)[0] || null;
     const nights = view.nights;
     const group = `${view.adults} ${view.adults === 1 ? "adulto" : "adultos"}, ${view.rooms} ${view.rooms === 1 ? "habitación" : "habitaciones"}`;
     const range = `${shortDate(stay.checkin)}–${shortDate(stay.checkout)}`;
@@ -1141,7 +1162,8 @@ window.EclipseLive = (() => {
     shown.forEach((hotel) => {
       const row = node("li", hotel.price.outlier ? "suspect" : "");
       const info = node("div", "price-info");
-      const meta = [hotel.type, finite(hotel.rating) && hotel.rating > 0 ? `${number.format(hotel.rating)} ★ (${hotel.reviews || 0})` : "", `${number.format(hotel.distance_km)} km`].filter(Boolean).join(" · ");
+      const meta = [hotel.type, `${number.format(hotel.distance_km)} km`].filter(Boolean).join(" · ");
+      const review = reviewText(hotel);
       const title = node("button", "lodging-name", hotel.name);
       title.type = "button";
       title.setAttribute("aria-expanded", "false");
@@ -1150,7 +1172,9 @@ window.EclipseLive = (() => {
         : node("span", "availability", "Disponible");
       const titleLine = node("span", "price-title");
       titleLine.append(title, badge);
+      if (hotel === bestReviewed) titleLine.append(node("span", "availability review-best", "Mejor valorado"));
       info.append(titleLine, node("span", "lodging-meta", meta));
+      if (review) info.append(node("span", "hotel-review", review));
       const actions = node("span", "lodging-actions");
       actions.append(link("Reservar en Booking", bookingUrl(`${hotel.name}${area ? `, ${area}` : ""}`, stay)));
       if (/^https:\/\/www\.tripadvisor\./.test(hotel.url)) actions.append(link("TripAdvisor", hotel.url));
@@ -1180,6 +1204,7 @@ window.EclipseLive = (() => {
         const popup = node("div", "lodging-popup");
         if (hotel.image) popup.append(photo(tripadvisorImage(hotel.image, 300), `Foto de ${hotel.name}`, "popup-photo"));
         popup.append(node("strong", "", hotel.name), node("span", "", `${euro.format(hotel.price.min)} ${perNight} · ${euro.format(hotel.price.total)} en total · ${hotel.price.provider}`), node("span", "", meta));
+        if (review) popup.append(node("span", "", review));
         const more = node("button", "popup-more", "Ver fotos y reservar");
         more.type = "button";
         more.addEventListener("click", () => {
@@ -1202,7 +1227,7 @@ window.EclipseLive = (() => {
       more.type = "button";
       more.addEventListener("click", () => loadMorePrices(more));
     }
-    const note = node("p", "live-note", `«Disponible» significa que al menos una de las agencias que recoge Xotelo a partir de TripAdvisor (Booking, Agoda, Expedia…) ofrece habitación para esas fechas y personas; no garantiza la reserva. Tarifa más baja ${perNight}, consultada ahora (${new Date(view.retrieved_utc).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}); puede no incluir impuestos y cambiar al reservar. Cada tarifa es una consulta a un servicio gratuito, por eso se piden por lotes.`);
+    const note = node("p", "live-note", `«Disponible» significa que al menos una de las agencias que recoge Xotelo a partir de TripAdvisor (Booking, Agoda, Expedia…) ofrece habitación para esas fechas y personas; no garantiza la reserva. La puntuación (sobre 5) y el número de reseñas son los reales de TripAdvisor; si un alojamiento no tiene reseñas, no se muestra puntuación. Tarifa más baja ${perNight}, consultada ahora (${new Date(view.retrieved_utc).toLocaleTimeString("es-ES", { hour: "2-digit", minute: "2-digit" })}); puede no incluir impuestos y cambiar al reservar. Cada tarifa es una consulta a un servicio gratuito, por eso se piden por lotes.`);
     // Los que no publican tarifa se resumen en una línea para no alargar la lista. Sin oferta no
     // distingue «completo» de «aún sin precio»: para fechas lejanas suele ser lo segundo.
     const unpriced = filters.maxPrice ? [] : all.filter((hotel) => !hasPrice(hotel) && groupOk(hotel));
@@ -1334,6 +1359,8 @@ window.EclipseLive = (() => {
         offer.textContent = "No se pudo consultar la disponibilidad ahora mismo.";
       }
     }
+    const review = reviewText(tripadvisor);
+    if (review) offer.append(node("span", "", review));
     const sources = [];
     if (tripadvisor && tripadvisor.image) sources.push({ src: tripadvisorImage(tripadvisor.image, 300), href: tripadvisor.url || tripadvisor.image, title: "Foto de TripAdvisor" });
     if (item.image) sources.push({ src: item.image, href: item.image, title: "Foto etiquetada en OpenStreetMap" });

@@ -68,6 +68,7 @@ class AppServerTest(unittest.TestCase):
         self.cache = Path(self.tmp.name) / "locations.json"
 
     def tearDown(self):
+        server._list_files_loaded.discard(Path(self.tmp.name) / "xotelo_lists.json")
         self.tmp.cleanup()
 
     def test_parse_query_validates_dates_and_coordinates(self):
@@ -101,6 +102,11 @@ class AppServerTest(unittest.TestCase):
         self.assertEqual(result["nights"], 2)
         self.assertEqual(result["hotels"][0]["price"]["total"], 190)  # 95 € × 1 habitación × 2 noches
         self.assertEqual([hotel["available"] for hotel in result["hotels"]], [True, False])
+        # Las reseñas reales vienen del resumen de TripAdvisor que expone Xotelo.
+        self.assertEqual((result["hotels"][0]["rating"], result["hotels"][0]["reviews"],
+                          result["hotels"][0]["review_source"]), (4.5, 10, "TripAdvisor"))
+        self.assertEqual((result["hotels"][1]["rating"], result["hotels"][1]["reviews"],
+                          result["hotels"][1]["review_source"]), (None, 0, None))
         # Solo se reenvían fotos del CDN de TripAdvisor.
         self.assertTrue(result["hotels"][0]["image"].startswith(server.IMAGE_PREFIX))
         self.assertEqual(result["hotels"][1]["image"], "")
@@ -141,6 +147,32 @@ class AppServerTest(unittest.TestCase):
         normal = [{"price": {"min": 90}}, {"price": {"min": 300}}]
         server.mark_outliers(normal)
         self.assertFalse(any(hotel["price"]["outlier"] for hotel in normal))  # caro, pero por debajo de 500 €
+
+    def test_review_fields_only_accept_real_tripadvisor_reviews(self):
+        service = server.PriceService(None, FakeClient(), self.cache)
+        service._hotel_list = lambda key: {"list": [
+            {"name": "Sin reseñas", "key": "g1-d1", "geo": {"latitude": 36.7215, "longitude": -4.4215},
+             "review_summary": {"rating": 0, "count": 0}},
+            {"name": "Nota imposible", "key": "g1-d2", "geo": {"latitude": 36.7216, "longitude": -4.4216},
+             "review_summary": {"rating": 5.5, "count": 30}},
+            {"name": "Bien valorado", "key": "g1-d3", "geo": {"latitude": 36.7217, "longitude": -4.4217},
+             "review_summary": {"rating": 4.8, "count": 74}}]}
+        hotels = service.nearby_hotels({"key": "g1"}, 36.7213, -4.4214, 8)
+        self.assertEqual([(hotel["rating"], hotel["reviews"], hotel["review_source"]) for hotel in hotels],
+                         [(None, 0, None), (None, 0, None), (4.8, 74, "TripAdvisor")])
+
+    def test_hotel_list_is_cached_on_disk_with_reviews(self):
+        client = FakeClient()
+        service = server.PriceService("clave", client, self.cache)
+        service.prices(server.parse_query(query()))
+        self.assertEqual(len([url for url, _, _ in client.calls if url.endswith("/api/list")]), 1)
+        self.assertTrue(service.lists_file.exists())
+        server._list_cache.clear()
+        server._list_files_loaded.discard(service.lists_file)
+        client = FakeClient()
+        cached = server.PriceService(None, client, self.cache)._hotel_list("g187438")
+        self.assertFalse(client.calls)  # ni siquiera hace falta la clave para reutilizar la lista
+        self.assertEqual(cached["list"][0]["review_summary"], {"rating": 4.5, "count": 10})
 
     def test_location_search_is_cached_on_disk(self):
         service = server.PriceService("clave", FakeClient(), self.cache)

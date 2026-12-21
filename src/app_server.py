@@ -20,6 +20,8 @@ los Host públicos aceptados a los locales de siempre, y PLANNER_API_HOSTS limit
 responde /api/* (fuera de ellos, 404), para no ofrecer la cuota de la clave a todo Internet.
 Las consultas de precios tienen además un límite por IP y minuto, y la caché de tarifas se
 guarda en disco (xotelo_rates.json junto a la de localidades) para sobrevivir a los reinicios.
+La lista de alojamientos también se guarda en disco (xotelo_lists.json, 6 h): incluye el
+resumen real de reseñas de TripAdvisor que devuelve Xotelo (puntuación sobre 5 y recuento).
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -65,12 +67,14 @@ STATIC_PREFIXES = ("/app/", "/data/gold/planner_data.js")
 
 HOTEL_MATCH_KM = 0.3        # distancia máxima entre un alojamiento de OpenStreetMap y el de TripAdvisor
 LIST_TTL_S = 6 * 3600
+REVIEW_SOURCE = "TripAdvisor"  # Xotelo expone el resumen de reseñas de TripAdvisor en /api/list
 GENERIC_WORDS = {"hotel", "hostal", "hostel", "apartamentos", "apartamento", "apartments", "apartment", "suites",
                  "resort", "boutique", "the", "and", "del", "las", "los", "spa", "rooms", "house", "casa"}
 
 _lock = threading.Lock()
 _rates_cache = {}
 _list_cache = {}
+_list_files_loaded = set()
 _rate_lock = threading.Lock()
 _rate_hits = {}
 _rates_files_loaded = set()
@@ -128,6 +132,62 @@ def _save_rates_cache(path):
         path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
     except OSError:
         pass
+
+
+def _load_list_cache(path):
+    """Carga la caché de listas de alojamientos guardada en disco, con su caducidad de 6 h."""
+    if path in _list_files_loaded:
+        return
+    _list_files_loaded.add(path)
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    now = time.time()
+    with _lock:
+        for key, entry in stored.items():
+            if not isinstance(entry, list) or len(entry) != 2 or not isinstance(entry[1], dict):
+                continue
+            stamp, value = entry
+            if isinstance(stamp, (int, float)) and now - stamp < LIST_TTL_S:
+                _list_cache[key] = (stamp, value)
+
+
+def _save_list_cache(path):
+    """Guarda en disco la lista de alojamientos y sus reseñas para reutilizarla tras un reinicio."""
+    now = time.time()
+    with _lock:
+        snapshot = {key: [stamp, value] for key, (stamp, value) in _list_cache.items()
+                    if now - stamp < LIST_TTL_S}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
+
+
+def review_fields(item):
+    """Normaliza el resumen de reseñas de TripAdvisor de un alojamiento de Xotelo.
+
+    Solo se acepta una puntuación real (mayor que 0 y como máximo 5) acompañada de al menos
+    una reseña. Los alojamientos con 0 reseñas —o con datos fuera de rango— quedan sin nota:
+    la interfaz no debe mostrar un 0 que parezca una valoración pésima cuando no hay opiniones.
+    """
+    review = item.get("review_summary") if isinstance(item, dict) else None
+    if not isinstance(review, dict):
+        return None, 0, None
+    rating = review.get("rating")
+    count = review.get("count")
+    if isinstance(rating, bool) or isinstance(count, bool):
+        return None, 0, None
+    try:
+        rating = float(rating)
+        reviews = int(count)
+    except (TypeError, ValueError):
+        return None, 0, None
+    if not math.isfinite(rating) or not 0 < rating <= 5 or reviews <= 0 or float(count) != reviews:
+        return None, 0, None
+    return rating, reviews, REVIEW_SOURCE
 
 
 def rapidapi_key():
@@ -265,9 +325,12 @@ class PriceService:
         self.client = client or requests.Session()
         self.client.headers["User-Agent"] = USER_AGENT
         self.cache_file = cache_file
-        # Las tarifas se guardan junto a la caché de localidades, para reutilizarlas tras un reinicio.
+        # Las tarifas y las listas se guardan junto a la caché de localidades, para
+        # reutilizarlas tras un reinicio sin repetir llamadas a Xotelo.
         self.rates_file = cache_file.parent / "xotelo_rates.json"
+        self.lists_file = cache_file.parent / "xotelo_lists.json"
         _load_rates_cache(self.rates_file)
+        _load_list_cache(self.lists_file)
         try:
             self.locations = json.loads(cache_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -329,6 +392,7 @@ class PriceService:
                                                   "offset": 0, "sort": "distance"})
         with _lock:
             _list_cache[location_key] = (time.time(), result)
+        _save_list_cache(self.lists_file)
         return result
 
     def nearby_hotels(self, location, lat, lon, radius_km):
@@ -343,13 +407,13 @@ class PriceService:
             distance = distance_km(lat, lon, h_lat, h_lon)
             if distance > radius_km or not item.get("key"):
                 continue
-            review = item.get("review_summary") or {}
+            rating, reviews, review_source = review_fields(item)
             image = item.get("image") if str(item.get("image") or "").startswith(IMAGE_PREFIX) else ""
             hotels.append({
                 "name": item.get("name") or "", "key": item["key"], "type": item.get("accommodation_type") or "",
                 "lat": h_lat, "lon": h_lon, "distance_km": round(distance, 2),
-                "rating": review.get("rating"), "reviews": review.get("count"), "url": item.get("url") or "",
-                "image": image})
+                "rating": rating, "reviews": reviews, "review_source": review_source,
+                "url": item.get("url") or "", "image": image})
         return sorted(hotels, key=lambda hotel: hotel["distance_km"])
 
     def rates(self, hotel_key, checkin, checkout, adults=2, rooms=1):
