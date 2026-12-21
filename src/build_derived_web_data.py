@@ -16,7 +16,7 @@ Validación antes de escribir (falla en voz alta si algo no cuadra):
   las parciales fuera (se informa de cualquier discrepancia).
 """
 import json
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 
@@ -24,7 +24,7 @@ import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from derived_web import band_polygon, solar_contacts  # noqa: E402
+from derived_web import band_polygon, noaa_sun_altitude, solar_contacts, sun_events_around  # noqa: E402
 from eclipse_locations import (  # noqa: E402
     lunar_circumstances, parse_besselian, screen_solar_magnitude, solar_circumstances)
 
@@ -164,6 +164,50 @@ def build_places(planner, catalog, problems):
     return {"schema_version": 1, "places": [places[key] for key in keys]}
 
 
+def build_sun(planner, problems):
+    """Salida y puesta del Sol que abrazan el máximo de cada zona (algoritmo
+    NOAA en derived_web). Validación: en los eventos solares, la altitud NOAA
+    en el máximo debe casar con la altitud de Bessel publicada (≤0,5°; el peor
+    caso medido al desarrollar fue 0,31°) y, cuando existen, salida < máximo <
+    puesta. Un lado None solo es válido si el Sol no cruza el horizonte en la
+    ventana (día/noche polar), lo que se comprueba muestreando la ventana."""
+    sun = {}
+    worst_altitude = 0.0
+    polar = 0
+    for event in planner["events"]:
+        per_zone = {}
+        for index, zone in enumerate(event["locations"]):
+            peak = datetime.fromisoformat(zone["peak_time_utc"].replace("Z", "+00:00"))
+            sunrise, sunset = sun_events_around(zone["latitude"], zone["longitude"], peak)
+            if event["event_family"] == "solar":
+                diff = abs(noaa_sun_altitude(zone["latitude"], zone["longitude"], peak)
+                           - zone["body_altitude_deg"])
+                worst_altitude = max(worst_altitude, diff)
+                if diff > 0.5:
+                    problems.append(f"Sol NOAA {event['event_id']}/{zone['name']}: "
+                                    f"altitud difiere {diff:.2f}° de la de Bessel")
+            if sunrise is not None and sunset is not None:
+                if not sunrise < peak < sunset:
+                    problems.append(f"Sol {event['event_id']}/{zone['name']}: el máximo no cae "
+                                    "entre la salida y la puesta calculadas")
+            else:
+                polar += 1
+                samples = [noaa_sun_altitude(zone["latitude"], zone["longitude"],
+                                             peak + timedelta(hours=offset))
+                           for offset in range(-24, 25, 2)]
+                if min(samples) < 0 < max(samples):
+                    problems.append(f"Sol {event['event_id']}/{zone['name']}: falta un lado "
+                                    "pero el Sol sí cruza el horizonte en la ventana")
+            per_zone[str(index)] = [
+                sunrise.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if sunrise else None,
+                sunset.astimezone(timezone.utc).isoformat().replace("+00:00", "Z") if sunset else None,
+            ]
+        sun[event["event_id"]] = per_zone
+    print(f"Sol: peor diferencia de altitud NOAA vs Bessel = {worst_altitude:.3f}°; "
+          f"zonas con algún lado polar: {polar}")
+    return sun
+
+
 def main():
     planner = json.loads((ROOT / "data/gold/planner_data.json").read_text(encoding="utf-8"))
     catalog = pd.read_csv(ROOT / "data/gold/planning_eclipse_catalog.csv").set_index("event_id")
@@ -263,13 +307,14 @@ def main():
             if outside_bad:
                 problems.append(f"{event_id}: zonas parciales dentro del polígono: {outside_bad[:5]}")
         print(f"{event_id}: contactos para {len(per_zone)}/{len(event['locations'])} zonas")
+    sun = build_sun(planner, problems)
     places_payload = build_places(planner, catalog, problems)
     if problems:
         print("VALIDACIÓN CON PROBLEMAS:")
         for problem in problems:
             print(" -", problem)
         raise SystemExit(1)
-    payload = {"schema_version": 1, "contacts": contacts, "bands": bands}
+    payload = {"schema_version": 1, "contacts": contacts, "bands": bands, "sun": sun}
     text = ("// Datos derivados del catálogo NASA con src/build_derived_web_data.py: contactos\n"
             "// C1-C4 por zona (índice de la zona en su evento) y franja central por evento.\n"
             "// No editar a mano; regenerar con el script.\n"

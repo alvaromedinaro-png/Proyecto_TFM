@@ -13,7 +13,8 @@ import unittest
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-from derived_web import band_polygon, parse_path_rows, solar_contacts, sun_azimuth_deg  # noqa: E402
+from derived_web import (band_polygon, noaa_sun_altitude, parse_path_rows,  # noqa: E402
+                         solar_contacts, sun_azimuth_deg, sun_events_around)
 from eclipse_locations import parse_besselian  # noqa: E402
 from eclipse_sources import parse_path  # noqa: E402
 import pandas as pd  # noqa: E402
@@ -126,6 +127,41 @@ class BandPolygonTest(unittest.TestCase):
         for polygon in band["polygons"]:
             for lon, lat in polygon:
                 self.assertTrue(-180 <= lon <= 180)
+
+
+def _cadiz():
+    return _zone("NASA-SE-09568", "Cadiz")
+
+
+class SunEventsTest(unittest.TestCase):
+    def test_noaa_altitude_matches_besselian_at_cadiz_peak(self):
+        zone = _cadiz()
+        peak = datetime.fromisoformat(zone["peak_time_utc"].replace("Z", "+00:00"))
+        # body_altitude_deg del Gold es la altitud de Bessel del pipeline.
+        self.assertAlmostEqual(
+            noaa_sun_altitude(zone["latitude"], zone["longitude"], peak),
+            zone["body_altitude_deg"], delta=0.5)
+
+    def test_sun_events_bracket_cadiz(self):
+        zone = _cadiz()
+        peak = datetime.fromisoformat(zone["peak_time_utc"].replace("Z", "+00:00"))
+        sunrise, sunset = sun_events_around(zone["latitude"], zone["longitude"], peak)
+        self.assertIsNotNone(sunrise)
+        self.assertIsNotNone(sunset)
+        self.assertLess(sunrise, peak)
+        self.assertLess(peak, sunset)
+        # Cádiz, 2 de agosto: salida ≈05:36 UTC y puesta ≈19:27 UTC (NOAA).
+        self.assertEqual((sunrise.hour, sunrise.minute // 10), (5, 3))
+        self.assertEqual((sunset.hour, sunset.minute // 10), (19, 2))
+
+    def test_polar_night_has_no_sun_events(self):
+        planner = json.loads((ROOT / "data/gold/planner_data.json").read_text(encoding="utf-8"))
+        event = next(item for item in planner["events"] if item["event_id"] == "NASA-LE-09710")
+        alert = next(zone for zone in event["locations"] if zone["name"] == "Alert, NU")
+        peak = datetime.fromisoformat(alert["peak_time_utc"].replace("Z", "+00:00"))
+        sunrise, sunset = sun_events_around(alert["latitude"], alert["longitude"], peak)
+        self.assertIsNone(sunrise)
+        self.assertIsNone(sunset)
 
 
 if __name__ == "__main__":

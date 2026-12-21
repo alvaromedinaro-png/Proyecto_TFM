@@ -1838,6 +1838,153 @@
     });
   }
 
+  // Vista «Día del eclipse» para el destino elegido: cuenta atrás, línea de
+  // tiempo con contactos y salida/puesta de Sol, y modo campo de luz roja.
+  let dayTimer = null;
+  let dayWakeLock = null;
+  let dayItems = [];
+  let dayLocation = null;
+  let dayNextIso = null;
+
+  function zoneSun(location) {
+    if (!derived || !derived.sun || !selectedEvent) return null;
+    const index = String(location._key).split("-").pop();
+    const entry = derived.sun[selectedEvent.event_id] && derived.sun[selectedEvent.event_id][index];
+    return Array.isArray(entry) ? entry : null;
+  }
+
+  function dayMilestones(location) {
+    const items = [];
+    const sun = zoneSun(location);
+    if (sun && sun[0]) items.push({ iso: sun[0], label: "Salida del Sol", kind: "sun" });
+    if (selectedEvent.event_family === "solar") {
+      const contacts = zoneContacts(location);
+      if (contacts) {
+        const central = location.local_phase === "total" ? "la totalidad"
+          : location.local_phase === "annular" ? "la anularidad" : null;
+        if (contacts.c1) items.push({ iso: contacts.c1[0], label: "Empieza el eclipse parcial", kind: "eclipse", contact: contacts.c1, countLabel: "el comienzo del eclipse" });
+        if (contacts.c2 && central) items.push({ iso: contacts.c2[0], label: `Empieza ${central}`, kind: "eclipse", contact: contacts.c2, countLabel: "el comienzo de la fase central" });
+        if (contacts.maximum) items.push({ iso: contacts.maximum[0], label: "Máximo del eclipse", kind: "eclipse", contact: contacts.maximum, countLabel: "el máximo" });
+        if (contacts.c3 && central) items.push({ iso: contacts.c3[0], label: `Termina ${central}`, kind: "eclipse", contact: contacts.c3, countLabel: "el fin de la fase central" });
+        if (contacts.c4) items.push({ iso: contacts.c4[0], label: "Termina el eclipse parcial", kind: "eclipse", contact: contacts.c4, countLabel: "el fin del eclipse" });
+      }
+    } else if (location.peak_time_utc) {
+      items.push({ iso: location.peak_time_utc, label: "Máximo global del eclipse", kind: "eclipse", countLabel: "el máximo global",
+        meta: finite(location.body_altitude_deg) ? `Luna a ${formatted(location.body_altitude_deg, "°")} sobre el horizonte` : "" });
+    }
+    if (sun && sun[1]) items.push({ iso: sun[1], label: "Puesta del Sol", kind: "sun" });
+    return items.filter((item) => dateValue(item.iso)).sort((a, b) => a.iso.localeCompare(b.iso));
+  }
+
+  function renderDayTimeline() {
+    const list = byId("day-timeline");
+    list.replaceChildren();
+    const now = Date.now();
+    let nextMarked = false;
+    dayNextIso = null;
+    dayItems.forEach((item) => {
+      const date = dateValue(item.iso);
+      const li = node("li", "day-item");
+      if (date.getTime() <= now) li.classList.add("past");
+      else if (!nextMarked && item.kind === "eclipse") { li.classList.add("next"); nextMarked = true; dayNextIso = item.iso; }
+      const time = node("span", "day-time", dayLocation.timezone ? timeWithSeconds(date, dayLocation.timezone) : `${peakTime(item.iso)} UTC`);
+      const body = node("div", "day-body");
+      body.append(node("span", "day-label", item.label));
+      const meta = [];
+      if (item.contact) {
+        if (finite(item.contact[1])) meta.push(`Sol a ${formatted(item.contact[1], "°")}`);
+        if (finite(item.contact[2])) meta.push(`acimut ${formatted(item.contact[2], "°")}`);
+        if (item.contact[3]) meta.push("bajo el horizonte: se ve desde la salida del Sol");
+      }
+      if (item.meta) meta.push(item.meta);
+      meta.push(`${utcTimeFormatter.format(date)} UTC`);
+      body.append(node("span", "day-meta", meta.join(" · ")));
+      li.append(time, body);
+      list.append(li);
+    });
+  }
+
+  function formatRemaining(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const days = Math.floor(total / 86400);
+    const rest = total % 86400;
+    const hh = String(Math.floor(rest / 3600)).padStart(2, "0");
+    const mm = String(Math.floor((rest % 3600) / 60)).padStart(2, "0");
+    const ss = String(rest % 60).padStart(2, "0");
+    return days > 0 ? `${days} días ${hh}:${mm}:${ss}` : `${hh}:${mm}:${ss}`;
+  }
+
+  function updateDayCountdown() {
+    const box = byId("day-countdown");
+    const now = Date.now();
+    const eclipseItems = dayItems.filter((item) => item.kind === "eclipse");
+    const upcoming = eclipseItems.find((item) => dateValue(item.iso).getTime() > now);
+    if (!upcoming) {
+      box.textContent = eclipseItems.length ? "Este eclipse ya se ha visto desde aquí." : "";
+      if (dayTimer) { clearInterval(dayTimer); dayTimer = null; }
+      renderDayTimeline();
+      return;
+    }
+    const started = eclipseItems.some((item) => dateValue(item.iso).getTime() <= now);
+    const prefix = started ? "Eclipse en curso · faltan " : "Faltan ";
+    box.textContent = `${prefix}${formatRemaining(dateValue(upcoming.iso).getTime() - now)} para ${upcoming.countLabel || "el máximo"}`;
+    if (upcoming.iso !== dayNextIso) renderDayTimeline();
+  }
+
+  function dayNote(location) {
+    const parts = [];
+    if (selectedEvent.event_family === "solar") {
+      parts.push("Contactos C1–C4 calculados con los elementos de Bessel del catálogo NASA del proyecto.");
+    } else {
+      parts.push("En un eclipse lunar la fase es la misma desde todo el hemisferio nocturno: las horas son las del máximo global.");
+    }
+    parts.push("Salida y puesta del Sol con el algoritmo solar de la NOAA (precisión de unos minutos), sin corrección por relieve ni refracción.");
+    const sun = zoneSun(location);
+    if (sun && (!sun[0] || !sun[1])) {
+      const above = selectedEvent.event_family === "solar" ? finite(location.body_altitude_deg) && location.body_altitude_deg > 0 : false;
+      parts.push(above
+        ? "En torno a esta fecha el Sol no llega a ponerse en este lugar (día polar): no hay puesta que mostrar."
+        : "En torno a esta fecha el Sol no llega a salir en este lugar (noche polar): no hay salida que mostrar.");
+    }
+    return parts.join(" ");
+  }
+
+  async function setFieldMode(on) {
+    const view = byId("day-view");
+    view.classList.toggle("field", on);
+    byId("day-field").setAttribute("aria-pressed", String(on));
+    if (on && navigator.wakeLock) {
+      try { dayWakeLock = await navigator.wakeLock.request("screen"); } catch (error) { dayWakeLock = null; }
+    }
+    if (!on && dayWakeLock) { dayWakeLock.release(); dayWakeLock = null; }
+  }
+
+  function openDayView(location) {
+    if (!location || !selectedEvent) return;
+    dayLocation = location;
+    byId("day-title").textContent = `${location.name} · ${eventTitle(selectedEvent)}`;
+    byId("day-subtitle").textContent = `${readableDate(selectedEvent.event_date)} · ${location.country_name || ""} · horas locales del destino`;
+    dayItems = dayMilestones(location);
+    byId("day-note").textContent = dayNote(location);
+    renderDayTimeline();
+    const view = byId("day-view");
+    view.hidden = false;
+    document.body.style.overflow = "hidden";
+    updateDayCountdown();
+    if (dayTimer) clearInterval(dayTimer);
+    dayTimer = setInterval(updateDayCountdown, 1000);
+    view.scrollTop = 0;
+    byId("day-title").focus({ preventScroll: true });
+  }
+
+  function closeDayView() {
+    byId("day-view").hidden = true;
+    document.body.style.overflow = "";
+    if (dayTimer) { clearInterval(dayTimer); dayTimer = null; }
+    setFieldMode(false);
+    byId("day-open").focus({ preventScroll: true });
+  }
+
   function initialize() {
     if (!data || data.schema_version !== 1 || !Array.isArray(data.events)) {
       familySelect.disabled = true;
@@ -1937,6 +2084,15 @@
       const location = locations.find((item) => item._key === selectedLocation);
       if (location) showMapDetail(location);
       byId("locations-title").focus({ preventScroll: true });
+    });
+    byId("day-open").addEventListener("click", () => {
+      const location = locations.find((item) => item._key === destinationKey);
+      if (location) openDayView(location);
+    });
+    byId("day-close").addEventListener("click", closeDayView);
+    byId("day-field").addEventListener("click", () => setFieldMode(!byId("day-view").classList.contains("field")));
+    document.addEventListener("keydown", (event) => {
+      if (event.key === "Escape" && !byId("day-view").hidden) closeDayView();
     });
     byId("destination-close").addEventListener("click", () => {
       const key = destinationKey;

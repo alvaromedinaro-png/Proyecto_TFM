@@ -350,6 +350,34 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .reverse-event:hover, .reverse-event:focus-visible { border-color: var(--teal); }
 .reverse-event-title { font-weight: 650; font-size: 14px; }
 .reverse-event-detail { color: var(--muted); font-size: 12.5px; }
+.destination-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.day-view { position: fixed; inset: 0; z-index: 60; background: var(--bg); overflow-y: auto; }
+.day-inner { max-width: 760px; margin: 0 auto; padding: 28px 20px 48px; }
+.day-head { display: flex; justify-content: space-between; gap: 16px; align-items: flex-start; flex-wrap: wrap; }
+.day-head h2 { margin: 2px 0 4px; font-size: 26px; }
+.day-head p { margin: 0; color: var(--muted); }
+.day-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.day-countdown { font-size: clamp(22px, 4.5vw, 34px); font-weight: 750; margin: 26px 0 20px; font-variant-numeric: tabular-nums; }
+.day-timeline { list-style: none; margin: 0; padding: 0; }
+.day-item { display: flex; gap: 18px; padding: 13px 14px; border: 1px solid var(--line); border-radius: 12px; background: var(--white); margin-bottom: 8px; align-items: baseline; }
+.day-item.past { opacity: .55; }
+.day-item.next { border-color: var(--teal); box-shadow: 0 0 0 1px var(--teal); }
+.day-time { font-size: 21px; font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.day-body { display: flex; flex-direction: column; gap: 2px; }
+.day-label { font-weight: 650; font-size: 15.5px; }
+.day-meta { color: var(--muted); font-size: 12.5px; }
+.day-note { color: var(--muted); font-size: 12.5px; margin-top: 16px; }
+/* Modo campo: luz roja para no perder la adaptación a la oscuridad y tipografía
+   grande para leer el móvil a pleno sol o de noche sin deslumbrarse. */
+.day-view.field { background: #000; color: #ff5040; }
+.day-view.field .eyebrow, .day-view.field .day-meta, .day-view.field .day-note, .day-view.field #day-subtitle { color: #d43a2c; }
+.day-view.field .day-item { background: #000; border-color: #66150d; color: #ff5040; }
+.day-view.field .day-item.next { border-color: #ff5040; box-shadow: 0 0 0 1px #ff5040; }
+.day-view.field .day-time { font-size: 30px; }
+.day-view.field .day-label { font-size: 19px; }
+.day-view.field .day-countdown { font-size: clamp(28px, 6vw, 44px); }
+.day-view.field .secondary-button { background: #000; color: #ff5040; border-color: #66150d; }
+@media (max-width: 700px) { .day-item { flex-direction: column; gap: 4px; } }
 /* Mapa con teselas (Leaflet). Los colores de Leaflet llegan como atributos SVG y estas reglas los sustituyen. */
 .map-container.leaflet-world { font: inherit; z-index: 0; }.leaflet-world .map-country { fill: transparent; stroke: none; }
 .leaflet-world .map-country.available { fill: var(--teal); fill-opacity: .2; stroke: var(--teal); stroke-width: 1; stroke-opacity: .75; cursor: pointer; transition: fill-opacity .15s; }

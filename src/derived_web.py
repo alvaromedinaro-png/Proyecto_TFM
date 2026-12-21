@@ -15,6 +15,7 @@ ocurre con el Sol bajo el horizonte, se marca con ``below_horizon``: lo visible
 desde ahí empieza (o termina) con la salida (o la puesta) del Sol.
 """
 from datetime import datetime, timedelta, timezone
+import math
 import re
 
 from bs4 import BeautifulSoup
@@ -163,6 +164,60 @@ def _coordinate(token):
     latitude = (float(lat_d) + float(lat_m) / 60) * (-1 if ns == "S" else 1)
     longitude = (float(lon_d) + float(lon_m) / 60) * (-1 if ew == "W" else 1)
     return [round(longitude, 3), round(latitude, 3)]
+
+
+def noaa_sun_altitude(latitude_deg, longitude_deg, moment):
+    """Altitud geométrica del Sol con el algoritmo solar de la NOAA
+    (hoja «Solar Calculations» de la NOAA: serie de Fourier de la declinación y
+    la ecuación del tiempo). Precisión típica ~0,01–0,3° frente a las efemérides
+    de Bessel del proyecto (comprobado en el generador: peor caso 0,31°)."""
+    day_of_year = moment.timetuple().tm_yday
+    hour = moment.hour + moment.minute / 60 + moment.second / 3600
+    gamma = 2 * math.pi / 365 * (day_of_year - 1 + (hour - 12) / 24)
+    eqtime = 229.18 * (0.000075 + 0.001868 * math.cos(gamma) - 0.032077 * math.sin(gamma)
+                       - 0.014615 * math.cos(2 * gamma) - 0.040849 * math.sin(2 * gamma))
+    decl = (0.006918 - 0.399912 * math.cos(gamma) + 0.070257 * math.sin(gamma)
+            - 0.006758 * math.cos(2 * gamma) + 0.000907 * math.sin(2 * gamma)
+            - 0.002697 * math.cos(3 * gamma) + 0.00148 * math.sin(3 * gamma))
+    true_solar_time = (hour * 60 + eqtime + 4 * longitude_deg) % 1440
+    hour_angle = true_solar_time / 4 - 180
+    if hour_angle < -180:
+        hour_angle += 360
+    phi = math.radians(latitude_deg)
+    cos_zenith = (math.sin(phi) * math.sin(decl)
+                  + math.cos(phi) * math.cos(decl) * math.cos(math.radians(hour_angle)))
+    return 90 - math.degrees(math.acos(max(-1.0, min(1.0, cos_zenith))))
+
+
+def _altitude_crossing(latitude, longitude, start, end, rising):
+    lo, hi = start, end
+    for _ in range(40):
+        mid = lo + (hi - lo) / 2
+        if (noaa_sun_altitude(latitude, longitude, mid) > 0) == rising:
+            hi = mid
+        else:
+            lo = mid
+    return lo + (hi - lo) / 2
+
+
+def sun_events_around(latitude, longitude, peak):
+    """(salida, puesta) del Sol que abrazan el instante dado, buscándolas hacia
+    atrás y hacia delante en pasos de 10 min hasta 25 h. Un lado es None cuando
+    no hay cruce del horizonte en esa ventana (día o noche polar)."""
+    def search(direction):
+        step = timedelta(minutes=10)
+        moment = peak
+        altitude_here = noaa_sun_altitude(latitude, longitude, moment)
+        for _ in range(150):
+            following = moment + direction * step
+            altitude_next = noaa_sun_altitude(latitude, longitude, following)
+            if direction > 0 and altitude_here > 0 >= altitude_next:
+                return _altitude_crossing(latitude, longitude, moment, following, rising=False)
+            if direction < 0 and altitude_next <= 0 < altitude_here:
+                return _altitude_crossing(latitude, longitude, following, moment, rising=True)
+            moment, altitude_here = following, altitude_next
+        return None
+    return search(-1), search(1)
 
 
 def parse_path_rows(path_html):
