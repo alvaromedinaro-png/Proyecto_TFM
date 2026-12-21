@@ -967,7 +967,7 @@
 
   // Selecciona una zona sin mover la página: se resalta en el mapa y en su tarjeta, y sus datos
   // aparecen en la ficha junto al mapa. Solo «Elegir como destino» abre el panel de abajo.
-  function chooseLocation(location, openPanel = false) {
+  function chooseLocation(location, openPanel = false, options = null) {
     // El filtro de país solo cambia si ocultaría la zona elegida.
     if (countrySelect.value !== "all" && countrySelect.value !== location._country) countrySelect.value = location._country;
     selectedLocation = location._key;
@@ -983,7 +983,7 @@
     showMapDetail(location);
     syncUrl();
     if (!openPanel) return;
-    if (window.EclipseLive && finite(location.latitude) && finite(location.longitude)) window.EclipseLive.show(location, selectedEvent);
+    if (window.EclipseLive && finite(location.latitude) && finite(location.longitude)) window.EclipseLive.show(location, selectedEvent, options || undefined);
     const panel = byId("destination-panel");
     if (panel && !panel.hidden) {
       panel.focus({ preventScroll: true });
@@ -1347,9 +1347,10 @@
   }
 
   // La dirección de la página refleja el plan completo: eclipse (?e=), país (?c=),
-  // destino abierto (?z=) y orden de las tarjetas (?s=). El botón de copiar enlace y
-  // cualquier enlace pegado abren directamente ese plan; los enlaces antiguos con
-  // solo ?e= siguen funcionando igual.
+  // destino abierto (?z=), orden de las tarjetas (?s=) y fechas de la estancia del
+  // destino abierto (?ci= y ?co=, las del panel de alojamientos). El botón de copiar
+  // enlace y cualquier enlace pegado abren directamente ese plan; los enlaces
+  // antiguos con solo ?e= siguen funcionando igual.
   function syncUrl() {
     try {
       const url = new URL(window.location.href);
@@ -1359,6 +1360,9 @@
       else params.delete("c");
       if (selectedEvent && destinationKey) params.set("z", destinationKey); else params.delete("z");
       if (selectedEvent && sortMode() !== "recommended") params.set("s", sortMode()); else params.delete("s");
+      const stay = selectedEvent && destinationKey && window.EclipseLive && window.EclipseLive.getStay ? window.EclipseLive.getStay() : null;
+      if (stay && stay.checkin && stay.checkout) { params.set("ci", stay.checkin); params.set("co", stay.checkout); }
+      else { params.delete("ci"); params.delete("co"); }
       window.history.replaceState(null, "", url);
     } catch (error) { /* En contextos sin historial editable (p. ej. file://) se sigue sin enlace. */ }
   }
@@ -1435,8 +1439,10 @@
     renderEvent();
   }
 
-  // Restaura el resto del plan que trae el enlace (orden, país y destino abierto)
-  // sobre el eclipse ya renderizado. Lo que no exista o no sea válido se ignora.
+  // Restaura el resto del plan que trae el enlace (orden, país, destino abierto y
+  // fechas de estancia) sobre el eclipse ya renderizado. Lo que no exista o no sea
+  // válido se ignora. El panel abierto desde un enlace no consulta los precios solo:
+  // restaurar el plan no debe gastar cuota de la API de precios.
   function restorePlan(params) {
     const sort = params.get("s");
     if (sort && sorters[sort] && sort !== sortMode()) {
@@ -1449,7 +1455,11 @@
     if (country && country !== "all") chooseCountry(country, false);
     const key = params.get("z");
     const target = key && locations.find((location) => location._key === key);
-    if (target) chooseLocation(target, true);
+    if (target) {
+      const ci = params.get("ci");
+      const co = params.get("co");
+      chooseLocation(target, true, { restored: true, stayDates: ci && co ? { checkin: ci, checkout: co } : null });
+    }
     syncUrl();
   }
 
@@ -1565,8 +1575,11 @@
       mapCenter = [mapWidth / 2, mapHeight / 2];
       updateMapView();
     });
-    // Prioridad al abrir: el plan del enlace (?e=&c=&z=&s=), después el último eclipse
-    // consultado en esta sesión (al volver de la guía) y, si no hay ninguno, el primero.
+    // Cuando el panel aplica una estancia (al abrirlo o al pulsar «Consultar» en el
+    // formulario), la URL se actualiza con sus fechas (?ci= y ?co=).
+    window.addEventListener("eclipse-stay-change", syncUrl);
+    // Prioridad al abrir: el plan del enlace (?e=&c=&z=&s=&ci=&co=), después el último
+    // eclipse consultado en esta sesión (al volver de la guía) y, si no hay ninguno, el primero.
     const params = new URLSearchParams(window.location.search);
     const wantedId = params.get("e") || sessionEventId();
     const wantedEvent = wantedId && events.find((event) => event.event_id === wantedId);

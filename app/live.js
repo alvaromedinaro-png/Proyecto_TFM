@@ -35,6 +35,7 @@ window.EclipseLive = (() => {
   let request = 0;
   let lodgingRequest = 0; // las fechas pueden cambiar sin volver a pedir el pronóstico
   let current = null;     // destino abierto en el panel: { location, day, stay }
+  let panelOpen = false;  // el panel está visible (la estancia solo viaja a la URL con el panel abierto)
   const commonsUrl = "https://commons.wikimedia.org/w/api.php";
   const commonsRadiusM = 150;
   const photoCache = new Map();
@@ -743,7 +744,32 @@ window.EclipseLive = (() => {
     else map.fitBounds(area.getBounds(), { padding: [10, 10] });
   }
 
-  async function renderLodgings(location, stay, id) {
+  // Con deferPrices (panel abierto desde un enlace) los precios no se consultan solos:
+  // cada consulta gasta cuota de la API, así que se ofrece el botón y decide el usuario.
+  function pricesOrOffer(location, stay, id, radiusM, items, deferPrices) {
+    if (deferPrices) renderDeferredPrices(location, stay, radiusM, items);
+    else renderPrices(location, stay, id, radiusM, items);
+  }
+
+  function renderDeferredPrices(location, stay, radiusM, items) {
+    const box = byId("lodging-prices");
+    if (!box) return;
+    box.replaceChildren();
+    const message = node("div", "live-message");
+    message.append(
+      node("strong", "", "Precios sin consultar todavía"),
+      node("p", "", "Has abierto este destino desde un enlace y los precios no se consultan solos. Pulsa el botón para ver la disponibilidad y los precios para tus fechas.")
+    );
+    const button = node("button", "secondary-button", "Consultar disponibilidad y precios");
+    button.type = "button";
+    button.addEventListener("click", () => {
+      renderPrices(location, stay, lodgingRequest, radiusM, items);
+    });
+    message.append(button);
+    box.append(node("h5", "prices-heading", "Disponibilidad y precio para tus fechas"), message);
+  }
+
+  async function renderLodgings(location, stay, id, deferPrices = false) {
     const status = byId("lodging-status");
     const list = byId("lodging-list");
     list.replaceChildren();
@@ -763,14 +789,14 @@ window.EclipseLive = (() => {
       result = await fetchLodgings(location.latitude, location.longitude);
     } catch (error) {
       if (id !== lodgingRequest) return;
-      renderPrices(location, stay, id, lodgingRadiusM, []);
+      pricesOrOffer(location, stay, id, lodgingRadiusM, [], deferPrices);
       status.className = "lodging-status error";
       status.textContent = "No se pudo consultar OpenStreetMap ahora mismo (el servicio público puede estar saturado o no hay conexión). Los enlaces de Google Maps y Booking funcionan igualmente; vuelve a elegir el destino para reintentarlo.";
       return;
     }
     if (id !== lodgingRequest) return;
     const items = result.items;
-    renderPrices(location, stay, id, result.radius, items);
+    pricesOrOffer(location, stay, id, result.radius, items, deferPrices);
     const named = items.filter((item) => item.name);
     status.className = "lodging-status";
     const partial = result.complete ? "" : " Búsqueda parcial: el servicio principal no respondió y solo se muestran alojamientos con «hotel» en el nombre.";
@@ -1370,6 +1396,11 @@ window.EclipseLive = (() => {
     const adults = Number(values.adults);
     const rooms = Number(values.rooms);
     if (!/^\d{4}-\d{2}-\d{2}$/.test(checkin || "") || !/^\d{4}-\d{2}-\d{2}$/.test(checkout || "")) return { error: "Indica las fechas de entrada y salida." };
+    // El formato no basta: una fecha que el calendario no tiene (2027-13-40, posible
+    // desde un enlace) daría noches NaN y rompería el panel. Se exige que el día
+    // exista y que al formatearlo vuelva a salir el mismo.
+    const realDay = (value) => { const parsed = new Date(`${value}T00:00:00Z`); return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value; };
+    if (!realDay(checkin) || !realDay(checkout)) return { error: "Indica las fechas de entrada y salida." };
     if (checkin < today()) return { error: "La fecha de entrada ya ha pasado." };
     const nights = nightsBetween(checkin, checkout);
     if (nights < 1) return { error: "La salida debe ser posterior a la entrada." };
@@ -1421,6 +1452,7 @@ window.EclipseLive = (() => {
       error.textContent = result.error || "";
       if (result.error) return;
       current.stay = result.stay;
+      notifyStayChange();
       byId("destination-subtitle").textContent = subtitle(current.day, current.stay);
       lodgingRequest += 1;
       renderLodgings(current.location, current.stay, lodgingRequest);
@@ -1429,7 +1461,18 @@ window.EclipseLive = (() => {
 
   // ---------- Panel ----------
 
-  function show(location, event) {
+  // Avisa de que la estancia vigente ha cambiado, para que app.js la refleje en la URL.
+  function notifyStayChange() {
+    window.dispatchEvent(new CustomEvent("eclipse-stay-change"));
+  }
+
+  // La estancia del panel abierto, para que la URL pueda guardarla; con el panel
+  // cerrado no hay estancia que compartir.
+  function getStay() {
+    return panelOpen && current ? current.stay : null;
+  }
+
+  function show(location, event, options) {
     const panel = byId("destination-panel");
     if (!panel || !location) return;
     request += 1;
@@ -1440,23 +1483,35 @@ window.EclipseLive = (() => {
     // Por defecto, dos noches: la anterior y la del eclipse, válidas para eclipses de día y de noche.
     // Se conservan las personas que ya se hubieran indicado para otro destino.
     const people = current ? { adults: current.stay.adults, rooms: current.stay.rooms } : { adults: 2, rooms: 1 };
-    const stay = { checkin: shiftDay(day, -1), checkout: shiftDay(day, 1), ...people };
+    let stay = { checkin: shiftDay(day, -1), checkout: shiftDay(day, 1), ...people };
+    // Las fechas que trae el enlace solo se aplican si pasan la misma validación que el
+    // formulario (readStay: formato, entrada no pasada, orden y número de noches); si no
+    // la pasan, quedan las de por defecto y no se muestra ningún error.
+    if (options && options.stayDates) {
+      const checked = readStay({ checkin: options.stayDates.checkin, checkout: options.stayDates.checkout, adults: people.adults, rooms: people.rooms });
+      if (checked.stay) stay = checked.stay;
+    }
     current = { location, day, stay };
+    panelOpen = true;
     panel.hidden = false;
     bindStayForm();
     fillStayForm(stay);
     byId("destination-title").textContent = `${location.name || "Zona"}${location.country_name ? ` · ${location.country_name}` : ""}`;
     byId("destination-subtitle").textContent = subtitle(day, stay);
     renderForecast(location, Number.isNaN(peak.getTime()) ? new Date(`${event.event_date}T12:00:00Z`) : peak, id);
-    renderLodgings(location, stay, lodgingRequest);
+    // Si el panel se abre desde un enlace (options.restored), los precios no se
+    // consultan solos: la restauración no debe gastar cuota de la API.
+    renderLodgings(location, stay, lodgingRequest, Boolean(options && options.restored));
+    notifyStayChange();
   }
 
   function hide() {
     request += 1;
     lodgingRequest += 1;
+    panelOpen = false;
     const panel = byId("destination-panel");
     if (panel) panel.hidden = true;
   }
 
-  return { show, hide, readStay, bookingUrl };
+  return { show, hide, readStay, bookingUrl, getStay };
 })();
