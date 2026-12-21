@@ -18,6 +18,8 @@ Solo se envían a los servicios el nombre del destino, sus coordenadas, las fech
 Despliegue detrás de un túnel o proxy (p. ej. el servidor de casa): PLANNER_ALLOWED_HOSTS añade
 los Host públicos aceptados a los locales de siempre, y PLANNER_API_HOSTS limita en qué Host
 responde /api/* (fuera de ellos, 404), para no ofrecer la cuota de la clave a todo Internet.
+Las consultas de precios tienen además un límite por IP y minuto, y la caché de tarifas se
+guarda en disco (xotelo_rates.json junto a la de localidades) para sobrevivir a los reinicios.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -56,6 +58,8 @@ PHOTO_WIDTHS = (300, 500, 700)  # anchos que acepta el CDN al redimensionar (otr
 MAX_LOCATION_KM = 60        # distancia máxima entre el destino y la localidad de TripAdvisor
 FAILED_LOCATION_TTL_S = 24 * 3600  # una localidad no encontrada se vuelve a buscar al día siguiente
 RATES_TTL_S = 6 * 3600      # las tarifas cambian: se reutilizan como mucho seis horas
+RATE_LIMIT_PER_MIN = 30     # consultas que gastan cuota (precios y hotel) por IP y minuto
+PHOTO_LIMIT_PER_MIN = 300   # las fotos llegan en ráfaga legítima al abrir un destino: tope más holgado
 # Solo se sirven la app y su exportación, no el resto del proyecto (código, entorno, cachés).
 STATIC_PREFIXES = ("/app/", "/data/gold/planner_data.js")
 
@@ -67,6 +71,63 @@ GENERIC_WORDS = {"hotel", "hostal", "hostel", "apartamentos", "apartamento", "ap
 _lock = threading.Lock()
 _rates_cache = {}
 _list_cache = {}
+_rate_lock = threading.Lock()
+_rate_hits = {}
+_rates_files_loaded = set()
+
+
+def _rate_exceeded(ip, kind, limit):
+    """Ventana deslizante de un minuto por IP y tipo de consulta: True si ya se pasó del límite."""
+    now = time.time()
+    key = (ip, kind)
+    with _rate_lock:
+        hits = [stamp for stamp in _rate_hits.get(key, []) if now - stamp < 60]
+        if len(hits) >= limit:
+            _rate_hits[key] = hits
+            return True
+        hits.append(now)
+        _rate_hits[key] = hits
+        if len(_rate_hits) > 512:  # limpieza ocasional de IP que ya no vuelven
+            for old in [k for k, stamps in _rate_hits.items() if not stamps or now - stamps[-1] >= 60]:
+                del _rate_hits[old]
+        return False
+
+
+def _load_rates_cache(path):
+    """Carga en memoria la caché de tarifas guardada en disco, con su misma caducidad de 6 h."""
+    if path in _rates_files_loaded:
+        return
+    _rates_files_loaded.add(path)
+    try:
+        stored = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return
+    now = time.time()
+    with _lock:
+        for key, entry in stored.items():
+            parts = key.split("|")
+            if len(parts) != 5 or not isinstance(entry, list) or len(entry) != 2:
+                continue
+            stamp, value = entry
+            if not isinstance(stamp, (int, float)) or now - stamp >= RATES_TTL_S:
+                continue
+            try:
+                _rates_cache[(parts[0], parts[1], parts[2], int(parts[3]), int(parts[4]))] = (stamp, value)
+            except ValueError:
+                continue
+
+
+def _save_rates_cache(path):
+    """Guarda la caché de tarifas en disco para que sobreviva a un reinicio del servidor."""
+    now = time.time()
+    with _lock:
+        snapshot = {"|".join(map(str, key)): [stamp, value]
+                    for key, (stamp, value) in _rates_cache.items() if now - stamp < RATES_TTL_S}
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(json.dumps(snapshot, ensure_ascii=False), encoding="utf-8")
+    except OSError:
+        pass
 
 
 def rapidapi_key():
@@ -204,6 +265,9 @@ class PriceService:
         self.client = client or requests.Session()
         self.client.headers["User-Agent"] = USER_AGENT
         self.cache_file = cache_file
+        # Las tarifas se guardan junto a la caché de localidades, para reutilizarlas tras un reinicio.
+        self.rates_file = cache_file.parent / "xotelo_rates.json"
+        _load_rates_cache(self.rates_file)
         try:
             self.locations = json.loads(cache_file.read_text(encoding="utf-8"))
         except (OSError, ValueError):
@@ -303,6 +367,7 @@ class PriceService:
         value = {"min": offers[0]["rate"], "provider": offers[0]["provider"], "offers": offers[:4]} if offers else None
         with _lock:
             _rates_cache[cache_key] = (time.time(), value)
+        _save_rates_cache(self.rates_file)
         return value
 
     def prices(self, params):
@@ -441,6 +506,16 @@ class Handler(SimpleHTTPRequestHandler):
         url = urlparse(self.path)
         if url.path.startswith("/api/") and not self._api_ok():
             self.send_error(404)
+            return
+        # Límite por IP a las consultas que gastan cuota de RapidAPI: sin tope, una visita
+        # (o un abuso) podría disparar llamadas sin fin. /api/status queda fuera (lo usan
+        # las comprobaciones de estado) y las fotos tienen un tope más holgado porque al
+        # abrir un destino llegan en ráfaga legítima.
+        if url.path in ("/api/prices", "/api/hotel") and _rate_exceeded(self.client_address[0], "api", RATE_LIMIT_PER_MIN):
+            self._json(429, {"status": "rate_limited", "message": "Demasiadas consultas seguidas: espera un minuto e inténtalo de nuevo."})
+            return
+        if url.path == "/api/photo" and _rate_exceeded(self.client_address[0], "photo", PHOTO_LIMIT_PER_MIN):
+            self.send_error(429)
             return
         if url.path == "/":
             self.send_response(302)

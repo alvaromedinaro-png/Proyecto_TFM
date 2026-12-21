@@ -669,8 +669,17 @@ window.EclipseLive = (() => {
     }
     container.hidden = false;
     if (!map) {
-      // Rueda para acercar y alejar; Leaflet impide que la página se desplace con el cursor sobre el mapa.
       map = window.L.map(container, { scrollWheelZoom: true, wheelPxPerZoomLevel: 90 });
+      // Zoom cooperativo, como en el mapa de zonas: la rueda desplaza la página salvo con
+      // Ctrl/Cmd o después de pulsar dentro del mapa. Se intercepta en el padre, en fase
+      // de captura, antes de que la rueda llegue a Leaflet; sin preventDefault, la página
+      // se desplaza con normalidad. Botones, doble clic y pinza táctil quedan intactos.
+      let wheelArmed = false;
+      document.addEventListener("pointerdown", (event) => { wheelArmed = container.contains(event.target); }, true);
+      container.parentElement.addEventListener("wheel", (event) => {
+        if (!container.contains(event.target) || event.ctrlKey || event.metaKey || wheelArmed) return;
+        event.stopPropagation();
+      }, { capture: true, passive: true });
       map.setMaxZoom(18);
       // La tarjeta de «más cercano» ocupa la parte de abajo: los créditos van arriba.
       map.attributionControl.setPosition("topright");

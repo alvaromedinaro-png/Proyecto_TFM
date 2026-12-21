@@ -12,7 +12,7 @@
   --warn-soft: #fbf0d9;
   --warn-soft-2: #fcf5e8;
   --field: #fafcfb;
-  --field-line: #b8c7cc;
+  --field-line: #72858b;
   --chip: #edf1f2;
   --muted-soft: #f3f5f5;
   --note-bg: #edf1ef;
@@ -60,7 +60,7 @@
     --warn-soft: #3a2e15;
     --warn-soft-2: #2e2614;
     --field: #1b2b32;
-    --field-line: #3a4f57;
+    --field-line: #819ba4;
     --chip: #22333a;
     --muted-soft: #1d2b31;
     --note-bg: #19282e;
@@ -68,7 +68,7 @@
     --empty-bg: #16242b80;
     --dashed: #3a4f57;
     --button: #1b2b32;
-    --button-line: #3a4f57;
+    --button-line: #819ba4;
     --card-first: #3f7d70;
     --selected-ring: #5fc2b433;
     --shadow: #00000033;
@@ -108,7 +108,7 @@
   --warn-soft: #3a2e15;
   --warn-soft-2: #2e2614;
   --field: #1b2b32;
-  --field-line: #3a4f57;
+  --field-line: #819ba4;
   --chip: #22333a;
   --muted-soft: #1d2b31;
   --note-bg: #19282e;
@@ -116,7 +116,7 @@
   --empty-bg: #16242b80;
   --dashed: #3a4f57;
   --button: #1b2b32;
-  --button-line: #3a4f57;
+  --button-line: #819ba4;
   --card-first: #3f7d70;
   --selected-ring: #5fc2b433;
   --shadow: #00000033;
@@ -208,6 +208,7 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .coordinate { display: block; margin-top: 4px; color: var(--muted); font-size: 11px; }
 .location-country { display: block; margin-top: 3px; color: var(--teal); font-size: 11px; font-weight: 600; }
 .phase-label { display: inline-block; color: var(--teal); font-size: 11px; font-weight: 650; background: var(--teal-soft); padding: 3px 8px; border-radius: 4px; margin-bottom: 16px; }
+.recommend-reason { margin: 14px 0 0; font-size: 13px; font-weight: 600; color: var(--teal); }
 .astronomy-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 14px 12px; margin: 0; padding-bottom: 18px; border-bottom: 1px solid var(--line); }
 .stat dt { font-size: 11px; color: var(--muted); line-height: 1.4; }
 .stat dd { margin: 4px 0 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; }

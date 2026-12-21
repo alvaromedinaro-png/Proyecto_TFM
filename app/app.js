@@ -39,6 +39,10 @@
   let destinationKey = null; // zona cuyo panel de destino está abierto
   let compareKeys = []; // zonas del eclipse elegido en la comparación lado a lado
   const maxCompare = 3;
+  const defaultTitle = document.title;
+  // Zoom con rueda en el mapa de zonas: solo tras pulsar dentro del mapa o con Ctrl/Cmd;
+  // sin eso la rueda desplaza la página, como en el resto de la web.
+  let mapWheelArmed = false;
   let mapSvg = null;
   let mapZoom = 1;
   let mapCenter = [mapWidth / 2, mapHeight / 2];
@@ -547,6 +551,33 @@
     return details;
   }
 
+  // Motivo de recomendación de la tarjeta: la métrica en la que esta zona es la mejor
+  // del eclipse, con las mismas cifras que ya muestran sus estadísticas. Solo se afirma
+  // si ninguna otra zona la iguala o supera en esa métrica.
+  function recommendReason(location, event) {
+    const others = locations.filter((item) => item !== location);
+    const isTop = (value, field) => finite(value) && others.every((item) => !finite(item[field]) || item[field] < value);
+    if (location.duration_scope === "local_central" && location.phase_duration_s > 0) {
+      // La duración solo se compara con otras fases centrales: fuera de ellas mide el
+      // eclipse parcial completo y no es comparable.
+      const peers = others.filter((item) => item.duration_scope === "local_central");
+      if (peers.every((item) => !finite(item.phase_duration_s) || item.phase_duration_s < location.phase_duration_s)) {
+        const phase = location.local_phase === "annular" ? "anularidad" : "totalidad";
+        return `La ${phase} más larga de este eclipse: ${duration(location.phase_duration_s)}.`;
+      }
+    }
+    if (isTop(location.clear_probability_pct, "clear_probability_pct")) {
+      return `La mayor frecuencia de cielo despejado de este eclipse: ${formatted(location.clear_probability_pct, " %")}.`;
+    }
+    if (event.event_family === "solar" && isTop(location.obscuration_pct, "obscuration_pct")) {
+      return `El disco solar más oculto de este eclipse: ${formatted(location.obscuration_pct, " %")}.`;
+    }
+    if (isTop(location.body_altitude_deg, "body_altitude_deg")) {
+      return `${event.event_family === "lunar" ? "La Luna" : "El Sol"} más alto sobre el horizonte en el máximo: ${formatted(location.body_altitude_deg, "°")}.`;
+    }
+    return null;
+  }
+
   function locationCard(location, index, event) {
     const card = node("article", `location-card${selectedLocation === location._key ? " selected" : ""}`);
     card.id = `location-${location._key}`;
@@ -577,6 +608,8 @@
     astronomy.append(peakStat(location, event));
     astronomy.append(stat("Altura sobre el horizonte", formatted(location.body_altitude_deg, "°"), event.event_family === "lunar" ? "Luna en el máximo global" : "Sol en el máximo local"));
     card.append(astronomy);
+    const reason = recommendReason(location, event);
+    if (reason) card.append(node("p", "recommend-reason", reason));
     if (!hasClimate(location)) {
       const pending = node("p", "climate-pending");
       pending.append(node("strong", "", "Climatología pendiente"), document.createTextNode("La geometría del eclipse está calculada para esta zona; sus datos meteorológicos aún no están preparados."));
@@ -928,6 +961,7 @@
     renderLocations();
     updateMapSelection();
     showMapHint();
+    syncUrl();
     if (zoom) focusCountry(code);
   }
 
@@ -947,6 +981,7 @@
     renderLocations();
     updateMapSelection();
     showMapDetail(location);
+    syncUrl();
     if (!openPanel) return;
     if (window.EclipseLive && finite(location.latitude) && finite(location.longitude)) window.EclipseLive.show(location, selectedEvent);
     const panel = byId("destination-panel");
@@ -967,7 +1002,7 @@
     const detail = byId("map-detail");
     if (!detail) return;
     const box = node("div", "map-detail-hint");
-    box.append(node("strong", "", "Elige un punto del mapa"), node("p", "", "Sus datos aparecerán aquí sin salir del mapa. Usa la rueda del ratón o los botones + y − para acercar; al ampliar se muestran los nombres de las zonas."));
+    box.append(node("strong", "", "Elige un punto del mapa"), node("p", "", "Sus datos aparecerán aquí sin salir del mapa. Para acercar, usa Ctrl + rueda del ratón o los botones + y −; al ampliar se muestran los nombres de las zonas."));
     detail.replaceChildren(box);
   }
 
@@ -1311,22 +1346,39 @@
     showMapHint();
   }
 
-  function renderEvent() {
-    selectedEvent = events.find((event) => event.event_id === eventSelect.value);
-    // La dirección de la página lleva el eclipse elegido (?e=…): el botón de copiar
-    // enlace y cualquier enlace pegado abren directamente este eclipse.
+  // La dirección de la página refleja el plan completo: eclipse (?e=), país (?c=),
+  // destino abierto (?z=) y orden de las tarjetas (?s=). El botón de copiar enlace y
+  // cualquier enlace pegado abren directamente ese plan; los enlaces antiguos con
+  // solo ?e= siguen funcionando igual.
+  function syncUrl() {
     try {
       const url = new URL(window.location.href);
-      if (selectedEvent) url.searchParams.set("e", selectedEvent.event_id);
-      else url.searchParams.delete("e");
+      const params = url.searchParams;
+      if (selectedEvent) params.set("e", selectedEvent.event_id); else params.delete("e");
+      if (selectedEvent && countrySelect.value && countrySelect.value !== "all") params.set("c", countrySelect.value);
+      else params.delete("c");
+      if (selectedEvent && destinationKey) params.set("z", destinationKey); else params.delete("z");
+      if (selectedEvent && sortMode() !== "recommended") params.set("s", sortMode()); else params.delete("s");
       window.history.replaceState(null, "", url);
     } catch (error) { /* En contextos sin historial editable (p. ej. file://) se sigue sin enlace. */ }
+  }
+
+  // Último eclipse consultado en esta sesión, para volver a él al regresar de la guía.
+  function sessionEventId() {
+    try { return window.sessionStorage.getItem("eclipse-planner-event"); } catch (error) { return null; }
+  }
+
+  function renderEvent() {
+    selectedEvent = events.find((event) => event.event_id === eventSelect.value);
     byId("event-content").hidden = !selectedEvent;
     if (!selectedEvent) {
+      document.title = defaultTitle;
       countrySelect.replaceChildren(node("option", "", "Selecciona un eclipse"));
       countrySelect.disabled = true;
+      syncUrl();
       return;
     }
+    try { window.sessionStorage.setItem("eclipse-planner-event", selectedEvent.event_id); } catch (error) { /* Sin almacenamiento de sesión se sigue igual. */ }
     expanded = false;
     selectedLocation = null;
     destinationKey = null;
@@ -1334,6 +1386,7 @@
     if (window.EclipseLive) window.EclipseLive.hide();
     byId("event-date").textContent = readableDate(selectedEvent.event_date);
     byId("event-title").textContent = eventTitle(selectedEvent);
+    document.title = `${eventLabel(selectedEvent)} · Planificador de eclipses`;
     byId("event-countdown").textContent = countdownText(selectedEvent);
     updateGuideLink(selectedEvent);
     const status = ["ready", "partial", "pending"].includes(selectedEvent.status) ? selectedEvent.status : "pending";
@@ -1356,6 +1409,7 @@
     prepareCountries();
     renderLocations();
     renderMap();
+    syncUrl();
   }
 
   function fillEventOptions() {
@@ -1379,6 +1433,24 @@
     if (filtered.some((event) => event.event_id === previous)) eventSelect.value = previous;
     if (!filtered.length) eventSelect.append(node("option", "", "No hay eclipses de este tipo en el catálogo"));
     renderEvent();
+  }
+
+  // Restaura el resto del plan que trae el enlace (orden, país y destino abierto)
+  // sobre el eclipse ya renderizado. Lo que no exista o no sea válido se ignora.
+  function restorePlan(params) {
+    const sort = params.get("s");
+    if (sort && sorters[sort] && sort !== sortMode()) {
+      sortSelect.value = sort;
+      sortLocations();
+      expanded = false;
+      renderLocations();
+    }
+    const country = params.get("c");
+    if (country && country !== "all") chooseCountry(country, false);
+    const key = params.get("z");
+    const target = key && locations.find((location) => location._key === key);
+    if (target) chooseLocation(target, true);
+    syncUrl();
   }
 
   function initialize() {
@@ -1426,6 +1498,7 @@
       sortLocations();
       expanded = false;
       renderLocations();
+      syncUrl();
     });
     showMore.addEventListener("click", () => {
       expanded = !expanded;
@@ -1454,17 +1527,31 @@
       destinationKey = null;
       if (window.EclipseLive) window.EclipseLive.hide();
       renderLocations();
+      syncUrl();
       const card = key && byId(`location-${key}`);
       if (card) card.focus();
     });
     enableMapDrag(byId("map-container"));
     byId("map-zoom-in").addEventListener("click", () => leafletMap ? leafletMap.zoomIn() : zoomMapAt(2));
     byId("map-zoom-out").addEventListener("click", () => leafletMap ? leafletMap.zoomOut() : zoomMapAt(1 / 2));
-    // Rueda del ratón (o gesto de dos dedos en el panel táctil) sobre el mapa: zoom hacia el cursor.
-    byId("map-container").addEventListener("wheel", (event) => {
+    // Zoom cooperativo con la rueda, patrón de Google Maps: la rueda desplaza la página
+    // salvo con Ctrl/Cmd o después de pulsar dentro del mapa. Así el mapa no secuestra
+    // el desplazamiento al pasar el cursor por encima.
+    const mapContainer = byId("map-container");
+    document.addEventListener("pointerdown", (event) => {
+      mapWheelArmed = mapContainer.contains(event.target);
+    }, true);
+    // Leaflet captura la rueda él mismo: se intercepta en el padre, en fase de captura,
+    // antes de que le llegue; sin preventDefault, la página se desplaza con normalidad.
+    mapContainer.parentElement.addEventListener("wheel", (event) => {
+      if (!leafletMap || !mapContainer.contains(event.target)) return;
+      if (event.ctrlKey || event.metaKey || mapWheelArmed) return;
+      event.stopPropagation();
+    }, { capture: true, passive: true });
+    // Rueda del ratón (o gesto de dos dedos en el panel táctil) sobre el mapa SVG: zoom hacia el cursor.
+    mapContainer.addEventListener("wheel", (event) => {
       if (!mapSvg) return;
-      // Con el cursor sobre el mapa la rueda solo hace zoom: la página no se desplaza
-      // aunque el mapa ya esté al máximo o al mínimo.
+      if (!event.ctrlKey && !event.metaKey && !mapWheelArmed) return;
       event.preventDefault();
       const steps = Math.max(-3, Math.min(3, -event.deltaY / (event.deltaMode === 1 ? 3 : 100)));
       zoomMapAt(Math.pow(1.35, steps), svgPointFromEvent(event));
@@ -1478,14 +1565,17 @@
       mapCenter = [mapWidth / 2, mapHeight / 2];
       updateMapView();
     });
-    // Si el enlace trae un eclipse (?e=…), se abre directamente ese.
-    const wantedId = new URLSearchParams(window.location.search).get("e");
+    // Prioridad al abrir: el plan del enlace (?e=&c=&z=&s=), después el último eclipse
+    // consultado en esta sesión (al volver de la guía) y, si no hay ninguno, el primero.
+    const params = new URLSearchParams(window.location.search);
+    const wantedId = params.get("e") || sessionEventId();
     const wantedEvent = wantedId && events.find((event) => event.event_id === wantedId);
     if (wantedEvent) familySelect.value = wantedEvent.event_family;
     fillEventOptions();
     if (wantedEvent && [...eventSelect.options].some((option) => option.value === wantedEvent.event_id)) {
       eventSelect.value = wantedEvent.event_id;
       renderEvent();
+      restorePlan(params);
     }
     byId("share-event").addEventListener("click", async () => {
       const button = byId("share-event");
