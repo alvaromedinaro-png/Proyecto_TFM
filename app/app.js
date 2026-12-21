@@ -10,6 +10,8 @@
   const sortSelect = byId("sort-selector");
   const locationContainer = byId("locations");
   const showMore = byId("show-more");
+  const searchInput = byId("location-search-input");
+  const searchClear = byId("location-search-clear");
   const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
   const collator = new Intl.Collator("es", { sensitivity: "base" });
   const dateFormatter = new Intl.DateTimeFormat("es-ES", {
@@ -35,6 +37,9 @@
   // de ocultación, avisando de ello. Guarda la ocultación máxima y dónde se alcanza.
   let belowThreshold = null;
   let expanded = false;
+  let locationQuery = "";
+  // Tarjetas con los detalles desplegados; se conserva al reordenar, filtrar o comparar.
+  const expandedCards = new Set();
   let selectedLocation = null;
   let destinationKey = null; // zona cuyo panel de destino está abierto
   let compareKeys = []; // zonas del eclipse elegido en la comparación lado a lado
@@ -269,6 +274,29 @@
     if (!formatter) return stat(label, peakTime(location.peak_time_utc), fallbackNote);
     // La fecha local puede no coincidir con la del eclipse en UTC, así que se indica siempre.
     return stat(label, formatter.time.format(date), `${formatter.day.format(date)} · ${utcTimeFormatter.format(date)} UTC · hora local${lunar ? " del máximo global" : " aproximada"}`);
+  }
+
+  // Versión breve del máximo para el resumen de la tarjeta: la hora local y el día;
+  // la nota completa con la UTC queda en los detalles (peakStat).
+  function peakSummaryStat(location, event) {
+    const lunar = event.event_family === "lunar";
+    const label = lunar ? "Máximo global" : "Máximo local";
+    const date = dateValue(location.peak_time_utc);
+    const formatter = date && typeof location.timezone === "string" && location.timezone ? localFormatter(location.timezone) : null;
+    if (!formatter) return stat(label, peakTime(location.peak_time_utc), "En UTC");
+    return stat(label, formatter.time.format(date), `${formatter.day.format(date)} · hora local`);
+  }
+
+  // Cielo despejado del resumen: la cifra y su categoría, sin la barra de rango
+  // (el intervalo completo va en los detalles, con probabilityStat).
+  function clearSummaryStat(location) {
+    const item = stat("Cielo despejado", formatted(location.clear_probability_pct, " %"), "Lo habitual a esa hora");
+    if (finite(location.clear_probability_pct) && bandLabels[location.clear_band]) {
+      const chip = node("span", `band band-clear-${location.clear_band}`, bandLabels[location.clear_band]);
+      chip.title = "Categoría de cielo despejado: baja < 25 %, media 25-50 %, alta ≥ 50 %";
+      item.querySelector("dd").append(chip);
+    }
+    return item;
   }
 
   const bandLabels = { baja: "Baja", media: "Media", alta: "Alta" };
@@ -590,48 +618,85 @@
     name.id = `${card.id}-title`;
     card.setAttribute("aria-labelledby", name.id);
     title.append(name, node("span", "location-country", locationCountry(location)));
-    if (finite(location.latitude) && finite(location.longitude)) title.append(node("span", "coordinate", `${formatted(location.latitude, "°")}, ${formatted(location.longitude, "°")}`));
     heading.append(title);
     card.append(heading);
     const localPhase = phaseNames[location.local_phase] || location.local_phase;
     if (localPhase) card.append(node("span", "phase-label", `Fase visible: ${localPhase}`));
+    const durationLabel = location.duration_scope === "global_lunar_phase" ? "Duración de fase global" : location.duration_scope === "local_central" ? "Duración de fase central" : "Duración visible local";
+    const durationNote = location.duration_scope === "global_lunar_phase" ? "No garantiza que toda la fase sea visible desde aquí." : location.duration_scope === "local_central" ? "Totalidad o fase anular local" : "Intervalo visible del eclipse";
+    const durationOutside = !finite(location.phase_duration_s) && location.duration_complete === false;
+    // Nivel resumen: lo que decide. Fase, duración, máximo local y cielo despejado;
+    // el resto (coordenadas, UTC, intervalos, tabla diaria) vive en los detalles.
+    const summary = node("dl", "card-summary");
+    if (event.event_family === "solar") summary.append(stat("Disco solar oculto", formatted(location.obscuration_pct, " %"), "En el máximo local"));
+    else {
+      const visibility = !finite(location.body_altitude_deg) ? "No disponible" : location.body_altitude_deg > 0 ? "Sobre el horizonte" : location.body_altitude_deg === 0 ? "En el horizonte" : "Bajo el horizonte";
+      summary.append(stat("Visibilidad", visibility, "En el máximo global lunar"));
+    }
+    summary.append(stat(durationLabel, duration(location.phase_duration_s), durationOutside ? "La fase sale del intervalo de cálculo de los elementos NASA" : durationNote));
+    summary.append(peakSummaryStat(location, event));
+    if (hasClimate(location)) summary.append(clearSummaryStat(location));
+    card.append(summary);
+    const reason = recommendReason(location, event);
+    if (reason) card.append(node("p", "recommend-reason", reason));
+    if (!hasClimate(location)) {
+      const pending = node("p", "climate-pending");
+      pending.append(node("strong", "", "Climatología pendiente"), document.createTextNode("La geometría del eclipse está calculada para esta zona; sus datos meteorológicos aún no están preparados."));
+      card.append(pending);
+    }
+    // Nivel detalles, plegado: su estado se guarda por zona para que reordenar,
+    // filtrar o comparar no lo cierre (patrón de divulgación con aria-expanded).
+    const detailsRegion = node("div", "card-details");
+    detailsRegion.id = `${card.id}-details`;
+    const detailsOpen = expandedCards.has(location._key);
+    detailsRegion.hidden = !detailsOpen;
+    if (finite(location.latitude) && finite(location.longitude)) detailsRegion.append(node("p", "coordinate", `Coordenadas: ${formatted(location.latitude, "°")}, ${formatted(location.longitude, "°")}`));
     const astronomy = node("dl", "astronomy-stats");
     if (event.event_family === "solar") astronomy.append(stat("Disco solar oculto", formatted(location.obscuration_pct, " %"), "En el máximo local"));
     else {
       const visibility = !finite(location.body_altitude_deg) ? "No disponible" : location.body_altitude_deg > 0 ? "Sobre el horizonte" : location.body_altitude_deg === 0 ? "En el horizonte" : "Bajo el horizonte";
       astronomy.append(stat("Visibilidad", visibility, "En el máximo global lunar"));
     }
-    const durationLabel = location.duration_scope === "global_lunar_phase" ? "Duración de fase global" : location.duration_scope === "local_central" ? "Duración de fase central" : "Duración visible local";
-    const durationNote = location.duration_scope === "global_lunar_phase" ? "No garantiza que toda la fase sea visible desde aquí." : location.duration_scope === "local_central" ? "Totalidad o fase anular local" : "Intervalo visible del eclipse";
-    const durationOutside = !finite(location.phase_duration_s) && location.duration_complete === false;
     astronomy.append(stat(durationLabel, duration(location.phase_duration_s), durationOutside ? "La fase sale del intervalo de cálculo de los elementos NASA" : durationNote));
     astronomy.append(peakStat(location, event));
     astronomy.append(stat("Altura sobre el horizonte", formatted(location.body_altitude_deg, "°"), event.event_family === "lunar" ? "Luna en el máximo global" : "Sol en el máximo local"));
-    card.append(astronomy);
-    const reason = recommendReason(location, event);
-    if (reason) card.append(node("p", "recommend-reason", reason));
+    detailsRegion.append(astronomy);
+    const toggleLabel = node("span", "", detailsOpen ? "Ocultar detalles" : "Ver detalles");
+    const toggle = node("button", "details-toggle");
+    toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(detailsOpen));
+    toggle.setAttribute("aria-controls", detailsRegion.id);
+    const chevron = node("span", "details-chevron", "▾");
+    chevron.setAttribute("aria-hidden", "true");
+    toggle.append(toggleLabel, chevron);
+    toggle.addEventListener("click", () => {
+      const nowOpen = !expandedCards.has(location._key);
+      if (nowOpen) expandedCards.add(location._key); else expandedCards.delete(location._key);
+      detailsRegion.hidden = !nowOpen;
+      toggle.setAttribute("aria-expanded", String(nowOpen));
+      toggleLabel.textContent = nowOpen ? "Ocultar detalles" : "Ver detalles";
+    });
+    card.append(toggle, detailsRegion);
     if (!hasClimate(location)) {
-      const pending = node("p", "climate-pending");
-      pending.append(node("strong", "", "Climatología pendiente"), document.createTextNode("La geometría del eclipse está calculada para esta zona; sus datos meteorológicos aún no están preparados."));
-      card.append(pending, calendarButton(location, event), compareButton(location));
+      card.append(calendarButton(location, event), compareButton(location));
       return card;
     }
-    card.append(node("h5", "climate-heading", "Lo habitual a la hora del eclipse"));
+    detailsRegion.append(node("h5", "climate-heading", "Lo habitual a la hora del eclipse"));
     const climate = node("dl", "climate-stats");
     climate.append(probabilityStat("Años con cielo despejado", location.clear_probability_pct, location.clear_range_pct, location.clear_band, location.valid_cloud_years, "clear"));
     climate.append(probabilityStat("Años con lluvia", location.rain_probability_pct, location.rain_range_pct, location.rain_band, location.valid_rain_years, "rain", "rain-stat"));
-    card.append(climate, climateMeaning(location));
+    detailsRegion.append(climate, climateMeaning(location));
     const secondary = node("div", "weather-secondary");
     [["Nubosidad", location.mean_cloud_cover_pct, " %"], ["Temperatura", location.mean_temperature_c, " °C"], ["Viento", location.mean_wind_speed_kmh, " km/h"]].forEach(([label, value, unit]) => {
       const item = node("span", "", `${label}: `);
       item.append(node("strong", "", formatted(value, unit)));
       secondary.append(item);
     });
-    card.append(secondary);
-    if ([location.valid_cloud_years, location.valid_rain_years].some((value) => finite(value) && value > 0 && value < 15)) card.append(node("p", "provisional-note", "Climatología provisional: cobertura histórica limitada."));
-    else if (location.climate_status === "partial") card.append(node("p", "climate-partial", "Parte de los datos meteorológicos todavía no está disponible."));
-    const details = dailyDetails(location);
-    if (details) card.append(details);
+    detailsRegion.append(secondary);
+    if ([location.valid_cloud_years, location.valid_rain_years].some((value) => finite(value) && value > 0 && value < 15)) detailsRegion.append(node("p", "provisional-note", "Climatología provisional: cobertura histórica limitada."));
+    else if (location.climate_status === "partial") detailsRegion.append(node("p", "climate-partial", "Parte de los datos meteorológicos todavía no está disponible."));
+    const daily = dailyDetails(location);
+    if (daily) detailsRegion.append(daily);
     card.append(destinationButton(location), calendarButton(location, event), compareButton(location));
     return card;
   }
@@ -675,6 +740,8 @@
   let compareInView = false;
   function updateCompareFloat() {
     byId("compare-float").hidden = byId("compare-panel").hidden || compareInView;
+    // El salto mapa/destinos del móvil se apila encima del botón de comparación.
+    document.body.classList.toggle("compare-float-visible", !byId("compare-float").hidden);
   }
 
   // Contenido de una fila: se reutilizan las mismas piezas de la tarjeta (hora local, rango y categoría).
@@ -774,14 +841,41 @@
     return countrySelect.value === "all" ? locations : locations.filter((location) => location._country === countrySelect.value);
   }
 
+  // La búsqueda compara sin mayúsculas ni acentos: «malaga» encuentra «Málaga».
+  function normalizeText(value) {
+    return String(value || "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+  }
+
+  function matchesQuery(location) {
+    return !locationQuery || normalizeText(location.name).includes(normalizeText(locationQuery));
+  }
+
+  function clearLocationSearch(refocus = false) {
+    locationQuery = "";
+    if (searchInput) searchInput.value = "";
+    if (searchClear) searchClear.hidden = true;
+    renderLocations();
+    if (refocus && searchInput) searchInput.focus({ preventScroll: true });
+  }
+
   function renderLocations() {
     locationContainer.replaceChildren();
-    const filtered = visibleLocations();
+    const countryFiltered = visibleLocations();
+    const filtered = countryFiltered.filter(matchesQuery);
     const empty = byId("locations-empty");
     empty.hidden = filtered.length > 0;
     const selectedCountry = countries.find((country) => country.country_code === countrySelect.value);
     byId("locations-title").textContent = selectedCountry ? `Zonas de ${selectedCountry.country_name}` : "Ubicaciones para observar";
-    if (!filtered.length) {
+    if (!filtered.length && locationQuery && countryFiltered.length) {
+      const clear = node("button", "secondary-button", "Limpiar la búsqueda");
+      clear.type = "button";
+      clear.addEventListener("click", () => clearLocationSearch(true));
+      empty.replaceChildren(
+        node("strong", "", `Sin coincidencias para «${locationQuery}»`),
+        node("p", "", `Ninguna ubicación ${selectedCountry ? `de ${selectedCountry.country_name}` : "de este eclipse"} contiene ese texto en su nombre. Prueba con menos letras o limpia la búsqueda.`),
+        clear
+      );
+    } else if (!filtered.length) {
       const rawLocations = Array.isArray(selectedEvent.locations) ? selectedEvent.locations : [];
       const thresholdEmpty = selectedEvent.event_family === "solar" && rawLocations.length > 0;
       const outside = outsideExport(selectedEvent);
@@ -793,9 +887,9 @@
           : "El eclipse está en el catálogo. Sus ubicaciones y datos meteorológicos todavía no están disponibles en esta descarga.")
       );
     }
-    const shown = expanded ? filtered : filtered.slice(0, 3);
+    const shown = expanded || locationQuery ? filtered : filtered.slice(0, 3);
     shown.forEach((location, index) => locationContainer.append(locationCard(location, index, selectedEvent)));
-    showMore.hidden = filtered.length <= 3;
+    showMore.hidden = Boolean(locationQuery) || filtered.length <= 3;
     showMore.textContent = expanded ? "Mostrar las tres primeras" : `Ver las ${filtered.length} ubicaciones`;
     showMore.setAttribute("aria-expanded", String(expanded));
     showMore.setAttribute("aria-controls", "locations");
@@ -806,7 +900,9 @@
       : sortNotes[sortMode()];
     const cdsCount = filtered.filter((location) => location.climate_source === "copernicus_cds_era5").length;
     const sourceNote = cdsCount ? ` Climatología ERA5; en ${cdsCount} ${cdsCount === 1 ? "zona" : "zonas"} se obtuvo de Copernicus por regiones.` : "";
-    byId("locations-note").textContent = filtered.length ? `${filtered.length} zonas analizadas · ${preparedCount} con climatología. ${order}${sourceNote}` : "Los resultados aparecerán cuando estén preparados.";
+    byId("locations-note").textContent = locationQuery
+      ? filtered.length ? `${filtered.length} de ${countryFiltered.length} ubicaciones coinciden con «${locationQuery}».` : "Ninguna ubicación coincide con la búsqueda."
+      : filtered.length ? `${filtered.length} zonas analizadas · ${preparedCount} con climatología. ${order}${sourceNote}` : "Los resultados aparecerán cuando estén preparados.";
     renderCompare();
   }
 
@@ -1384,6 +1480,9 @@
     }
     try { window.sessionStorage.setItem("eclipse-planner-event", selectedEvent.event_id); } catch (error) { /* Sin almacenamiento de sesión se sigue igual. */ }
     expanded = false;
+    locationQuery = "";
+    if (searchInput) searchInput.value = "";
+    if (searchClear) searchClear.hidden = true;
     selectedLocation = null;
     destinationKey = null;
     compareKeys = [];
@@ -1514,6 +1613,36 @@
       expanded = !expanded;
       renderLocations();
     });
+    if (searchInput) searchInput.addEventListener("input", () => {
+      locationQuery = searchInput.value.trim();
+      searchClear.hidden = !searchInput.value;
+      renderLocations();
+    });
+    if (searchClear) searchClear.addEventListener("click", () => clearLocationSearch(true));
+    // Salto mapa/destinos en pantallas estrechas (control segmentado fijo): lleva a la
+    // sección y mueve el foco a su título, como un enlace de salto; el segmento activo
+    // sigue a la sección que ocupa el centro de la pantalla.
+    const jumpMap = byId("jump-map");
+    const jumpList = byId("jump-list");
+    if (jumpMap && jumpList) {
+      const markJump = (which) => {
+        jumpMap.setAttribute("aria-pressed", String(which === "map"));
+        jumpList.setAttribute("aria-pressed", String(which === "list"));
+      };
+      const jumpTo = (target, heading, which) => {
+        markJump(which);
+        const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+        target.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
+        if (heading) heading.focus({ preventScroll: true });
+      };
+      jumpMap.addEventListener("click", () => jumpTo(document.querySelector(".map-panel"), byId("map-title"), "map"));
+      jumpList.addEventListener("click", () => jumpTo(byId("locations-title"), byId("locations-title"), "list"));
+      if ("IntersectionObserver" in window) {
+        const band = { rootMargin: "-40% 0px -40% 0px" };
+        new IntersectionObserver((entries) => { entries.forEach((entry) => { if (entry.isIntersecting) markJump("map"); }); }, band).observe(document.querySelector(".map-panel"));
+        new IntersectionObserver((entries) => { entries.forEach((entry) => { if (entry.isIntersecting) markJump("list"); }); }, band).observe(locationContainer);
+      }
+    }
     byId("compare-float").addEventListener("click", () => {
       const panel = byId("compare-panel");
       panel.scrollIntoView({ behavior: "smooth", block: "start" });
