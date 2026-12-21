@@ -2,6 +2,7 @@
 
 (() => {
   const data = window.ECLIPSE_PLANNER_DATA;
+  const derived = window.ECLIPSE_DERIVED || null;
   const world = window.ECLIPSE_WORLD_MAP;
   const byId = (id) => document.getElementById(id);
   const familySelect = byId("family-selector");
@@ -52,6 +53,7 @@
   let mapZoom = 1;
   let mapCenter = [mapWidth / 2, mapHeight / 2];
   const mapMarkers = new Map();
+  let bandLayer = null;
   // Zoom máximo y nivel a partir del cual se rotulan los puntos. A ×64 dos zonas a 15 km
   // (Tarifa y Algeciras) quedan a más de un centímetro en pantalla.
   const maxMapZoom = 64;
@@ -606,6 +608,86 @@
     return null;
   }
 
+  // Franja central del evento (trayectoria publicada por la NASA), si el derivado la trae.
+  function eventBand() {
+    if (!derived || !selectedEvent || !derived.bands) return null;
+    return derived.bands[selectedEvent.event_id] || null;
+  }
+
+  // Contactos C1-C4 de la zona: el derivado los indexa por la posición de la zona
+  // dentro de su evento, la misma que forma la segunda parte de ``_key``.
+  function zoneContacts(location) {
+    if (!derived || !selectedEvent || selectedEvent.event_family !== "solar" || !derived.contacts) return null;
+    const byEvent = derived.contacts[selectedEvent.event_id];
+    if (!byEvent) return null;
+    return byEvent[location._key.slice(location._key.lastIndexOf("-") + 1)] || null;
+  }
+
+  const contactRows = [
+    ["c1", "C1 · Empieza el parcial"],
+    ["c2", "C2 · Empieza la fase central"],
+    ["maximum", "Máximo"],
+    ["c3", "C3 · Termina la fase central"],
+    ["c4", "C4 · Termina el parcial"]
+  ];
+
+  // Hora con segundos para los contactos (los formateadores de la página dan HH:MM).
+  const secondFormatters = new Map();
+  function timeWithSeconds(date, timeZone) {
+    if (!secondFormatters.has(timeZone)) {
+      try {
+        secondFormatters.set(timeZone, new Intl.DateTimeFormat("es-ES", {
+          hour: "2-digit", minute: "2-digit", second: "2-digit", timeZone
+        }));
+      } catch (error) {
+        secondFormatters.set(timeZone, null);
+      }
+    }
+    const formatter = secondFormatters.get(timeZone);
+    return formatter ? formatter.format(date) : peakTime(date.toISOString());
+  }
+
+  function contactsBlock(location, event) {
+    const contacts = zoneContacts(location);
+    if (!contacts) return null;
+    const wrap = node("div", "contacts-block");
+    wrap.append(node("h5", "climate-heading", "Contactos del eclipse"));
+    const table = node("table", "contacts-table");
+    const head = node("tr");
+    ["Contacto", "Hora local", "UTC", "Sol"].forEach((label, index) => {
+      const cell = node("th", "", label);
+      if (!index) cell.setAttribute("scope", "col");
+      head.append(cell);
+    });
+    table.append(head);
+    const hasZone = typeof location.timezone === "string" && location.timezone;
+    contactRows.forEach(([key, label]) => {
+      const entry = contacts[key];
+      if (!Array.isArray(entry)) return;
+      const date = dateValue(entry[0]);
+      if (!date) return;
+      const row = node("tr");
+      const title = node("th", "", label);
+      title.setAttribute("scope", "row");
+      const local = hasZone ? timeWithSeconds(date, location.timezone) : "—";
+      const utc = timeWithSeconds(date, "UTC");
+      const sun = finite(entry[1]) && finite(entry[2]) ? `${formatted(entry[1], "°")} · acimut ${formatted(entry[2], "°")}` : "—";
+      row.append(title, node("td", "", local), node("td", "", utc), node("td", "", sun));
+      if (entry[3]) {
+        const note = node("td", "contact-horizon", "Con el Sol bajo el horizonte: se ve desde la salida del Sol.");
+        note.colSpan = 4;
+        const noteRow = node("tr");
+        noteRow.append(note);
+        table.append(row, noteRow);
+        return;
+      }
+      table.append(row);
+    });
+    wrap.append(table);
+    wrap.append(node("p", "contacts-note", "Contactos calculados con los elementos besselianos de la NASA, los mismos del resto de datos astronómicos. La altura y el acimut son del Sol en cada contacto."));
+    return wrap;
+  }
+
   function locationCard(location, index, event) {
     const card = node("article", `location-card${selectedLocation === location._key ? " selected" : ""}`);
     card.id = `location-${location._key}`;
@@ -661,6 +743,8 @@
     astronomy.append(peakStat(location, event));
     astronomy.append(stat("Altura sobre el horizonte", formatted(location.body_altitude_deg, "°"), event.event_family === "lunar" ? "Luna en el máximo global" : "Sol en el máximo local"));
     detailsRegion.append(astronomy);
+    const contacts = contactsBlock(location, event);
+    if (contacts) detailsRegion.append(contacts);
     const toggleLabel = node("span", "", detailsOpen ? "Ocultar detalles" : "Ver detalles");
     const toggle = node("button", "details-toggle");
     toggle.type = "button";
@@ -1285,6 +1369,7 @@
     });
     tileGroup = window.L.layerGroup().addTo(leafletMap);
     setWorldTiles();
+    bandLayer = window.L.layerGroup().addTo(leafletMap);
     countryLayer = window.L.layerGroup().addTo(leafletMap);
     markerLayer = window.L.layerGroup().addTo(leafletMap);
     leafletMap.on("zoomend", updateMapView);
@@ -1315,6 +1400,16 @@
   function renderLeafletMap(container) {
     const map = ensureLeafletMap(container);
     countryLayer.clearLayers();
+    bandLayer.clearLayers();
+    const band = eventBand();
+    if (band) {
+      band.polygons.forEach((ring) => {
+        window.L.polygon(ring.map(([lon, lat]) => [lat, lon]), { className: "eclipse-band-path", interactive: false }).addTo(bandLayer);
+      });
+      band.center.forEach((segment) => {
+        window.L.polyline(segment.map(([lon, lat]) => [lat, lon]), { className: "eclipse-centerline-path", interactive: false }).addTo(bandLayer);
+      });
+    }
     markerLayer.clearLayers();
     mapMarkers.clear();
     world.features.forEach((feature) => {
@@ -1416,6 +1511,21 @@
       outlines.append(path);
     });
     mapSvg.append(outlines);
+    const band = eventBand();
+    if (band) {
+      const bandGroup = svgNode("g", { class: "eclipse-band-group", "aria-hidden": "true" });
+      band.polygons.forEach((ring) => {
+        bandGroup.append(svgNode("path", { d: geometryPath({ type: "Polygon", coordinates: [ring] }), class: "eclipse-band" }));
+      });
+      band.center.forEach((segment) => {
+        const d = segment.map((point, index) => {
+          const [x, y] = project(point[0], point[1]);
+          return `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`;
+        }).join(" ");
+        bandGroup.append(svgNode("path", { d, class: "eclipse-centerline" }));
+      });
+      mapSvg.append(bandGroup);
+    }
     const markers = svgNode("g");
     locations.forEach((location) => {
       if (!finite(location.latitude) || !finite(location.longitude)) return;
@@ -1512,6 +1622,9 @@
     prepareCountries();
     renderLocations();
     renderMap();
+    const hasBand = Boolean(eventBand());
+    byId("legend-band").hidden = !hasBand;
+    byId("band-note").hidden = !hasBand;
     syncUrl();
   }
 

@@ -10,19 +10,20 @@
   <meta property="og:description" content="Eclipses solares y lunares de los próximos tres años: zonas de observación, climatología histórica, ranking de destinos, pronóstico y alojamientos.">
   <meta property="og:image" content="https://alvaromedinaro-png.github.io/Proyecto_TFM/app/img/eclipses/solar-total.jpg">
   <title>Planificador de eclipses</title>
-  <script src="theme.js?v=20261221-2"></script>
-  <script src="back-to-top.js?v=20261221-2" defer></script>
+  <script src="theme.js?v=20261221-3"></script>
+  <script src="back-to-top.js?v=20261221-3" defer></script>
   <!-- Mapas con teselas (Leaflet): el de zonas y el del destino. Sin conexión el de zonas se dibuja
        con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. El mapa
        vectorial del destino (MapLibre GL + OpenFreeMap) lo carga live.js al abrir un destino. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261221-2">
+  <link rel="stylesheet" href="style.css?v=20261221-3">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous" defer></script>
   <script src="../data/gold/planner_data.js" defer></script>
-  <script src="world-map.js?v=20261221-2" defer></script>
-  <script src="live.js?v=20261221-2" defer></script>
-  <script src="app.js?v=20261221-2" defer></script>
+  <script src="derived_data.js?v=20261221-3" defer></script>
+  <script src="world-map.js?v=20261221-3" defer></script>
+  <script src="live.js?v=20261221-3" defer></script>
+  <script src="app.js?v=20261221-3" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#event-selector">Ir al selector de eclipses</a>
@@ -109,8 +110,10 @@
             <span><i class="legend-point clear-media" aria-hidden="true"></i> Media (25-50 %)</span>
             <span><i class="legend-point clear-baja" aria-hidden="true"></i> Baja (&lt; 25 %)</span>
             <span><i class="legend-pending" aria-hidden="true"></i> Climatología pendiente</span>
+            <span id="legend-band" hidden><i class="legend-band" aria-hidden="true"></i> Franja de totalidad o anularidad</span>
           </div>
           <p class="map-note">Los puntos representan ubicaciones analizadas. El color de un país no significa que el eclipse se vea igual en todo su territorio.</p>
+          <p id="band-note" class="map-note" hidden>La franja sombreada es la trayectoria central publicada por la NASA, con su línea central discontinua. Junto a sus extremos, donde la sombra roza el amanecer o el atardecer, el borde real puede diferir ligeramente del dibujado.</p>
         </section>
         <div class="section-heading">
           <div>
