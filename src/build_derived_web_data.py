@@ -20,11 +20,13 @@ from datetime import datetime
 from pathlib import Path
 import sys
 
+import numpy as np
 import pandas as pd
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from derived_web import band_polygon, solar_contacts  # noqa: E402
-from eclipse_locations import parse_besselian  # noqa: E402
+from eclipse_locations import (  # noqa: E402
+    lunar_circumstances, parse_besselian, screen_solar_magnitude, solar_circumstances)
 
 ROOT = Path(__file__).resolve().parent.parent
 TOLERANCE_S = 2.0
@@ -60,6 +62,106 @@ def _point_in_polygon(lon, lat, polygon):
                 inside = not inside
         previous = point
     return inside
+
+
+def build_places(planner, catalog, problems):
+    """Visibilidad de todos los eventos desde cada localidad distinta del catálogo.
+
+    Universo de localidades: la unión de las zonas publicadas (1.095). Para los
+    solares se criba con la rejilla vectorizada del pipeline y se calcula el
+    detalle solo donde el eclipse es visible; para los lunares se usa la fórmula
+    cerrada del propio pipeline. Validación: donde la localidad ya es zona
+    publicada de ese evento, el resultado debe reproducir sus valores del Gold.
+    """
+    places = {}
+    for event in planner["events"]:
+        for zone in event["locations"]:
+            key = (zone["name"], round(zone["latitude"], 2), round(zone["longitude"], 2))
+            if key not in places:
+                places[key] = {"name": zone["name"], "country_name": zone.get("country_name"),
+                               "country_code": zone.get("country_code"),
+                               "latitude": zone["latitude"], "longitude": zone["longitude"],
+                               "timezone": zone.get("timezone"), "events": {}}
+    keys = list(places)
+    latitudes = np.array([places[key]["latitude"] for key in keys])
+    longitudes = np.array([places[key]["longitude"] for key in keys])
+    checked = 0
+    for event in planner["events"]:
+        if not event.get("locations"):
+            continue
+        event_id, date = event["event_id"], event["event_date"]
+        record = catalog.loc[event_id]
+        zones_by_key = {(zone["name"], round(zone["latitude"], 2), round(zone["longitude"], 2)): zone
+                        for zone in event["locations"]}
+        candidates = pd.read_csv(ROOT / "data/silver/events" / date / "all_visible_candidates.csv")
+        elevation_by_key = {(row.name, round(row.latitude, 4), round(row.longitude, 4)): float(row.elevation_m)
+                            for row in candidates.itertuples()}
+
+        def elevation_for(key):
+            zone = zones_by_key.get(key)
+            if zone is None:
+                return 0.0
+            return elevation_by_key.get(
+                (zone["name"], round(zone["latitude"], 4), round(zone["longitude"], 4)), 0.0)
+
+        if event["event_family"] == "solar":
+            event_record = {"event_id": event_id, "event_date": date,
+                            "delta_t_s": float(record["delta_t_s"])}
+            elements = parse_besselian(
+                (ROOT / "data/bronze/events" / date / "besselian.html").read_text(encoding="utf-8"))
+            screened = screen_solar_magnitude(elements, event_record, latitudes, longitudes,
+                                              np.zeros(len(keys)))
+            for position, key in enumerate(keys):
+                if screened[position] <= 0:
+                    continue
+                found = solar_circumstances(elements, event_record, places[key]["latitude"],
+                                            places[key]["longitude"], elevation_for(key))
+                if not found:
+                    continue
+                places[key]["events"][event_id] = {
+                    "phase": found["local_phase"],
+                    "obscuration_pct": round(found["obscuration_fraction"] * 100, 1),
+                    "altitude_deg": round(found["body_altitude_deg"], 1),
+                    "peak_utc": found["event_time_utc_approx"],
+                    "duration_s": round(found["phase_duration_s"], 1)
+                    if np.isfinite(found["phase_duration_s"]) else None}
+        else:
+            event_record = {"event_id": event_id, "event_date": date,
+                            "eclipse_type": record["eclipse_type"],
+                            "greatest_latitude": float(record["greatest_latitude"]),
+                            "greatest_longitude": float(record["greatest_longitude"]),
+                            "eclipse_magnitude": float(record["eclipse_magnitude"]),
+                            "greatest_eclipse_ut_approx": record["greatest_eclipse_ut_approx"],
+                            "penumbral_duration_s": float(record["penumbral_duration_s"]),
+                            "partial_duration_s": float(record["partial_duration_s"]),
+                            "total_duration_s": float(record["total_duration_s"])}
+            for key in keys:
+                found = lunar_circumstances(event_record, places[key]["latitude"], places[key]["longitude"])
+                if not found:
+                    continue
+                places[key]["events"][event_id] = {
+                    "phase": found["local_phase"],
+                    "obscuration_pct": None,
+                    "altitude_deg": round(found["body_altitude_deg"], 1),
+                    "peak_utc": found["event_time_utc_approx"],
+                    "duration_s": round(found["phase_duration_s"], 1)
+                    if found["phase_duration_s"] is not None and np.isfinite(found["phase_duration_s"]) else None}
+        for key, zone in zones_by_key.items():
+            entry = places[key]["events"].get(event_id)
+            if entry is None:
+                problems.append(f"{event_id} {zone['name']}: la búsqueda inversa no la ve y el Gold sí")
+                continue
+            checked += 1
+            if entry["phase"] != zone["local_phase"]:
+                problems.append(f"{event_id} {zone['name']}: fase {entry['phase']} != Gold {zone['local_phase']}")
+            if event["event_family"] == "solar":
+                if _seconds(entry["peak_utc"], zone["peak_time_utc"]) > TOLERANCE_S:
+                    problems.append(f"{event_id} {zone['name']}: máximo de la inversa difiere del Gold")
+                if entry["obscuration_pct"] is not None and abs(entry["obscuration_pct"] - zone["obscuration_pct"]) > 0.15:
+                    problems.append(f"{event_id} {zone['name']}: ocultación de la inversa difiere del Gold")
+        print(f"{event_id}: inversa calculada ({sum(1 for key in keys if event_id in places[key]['events'])} localidades con visibilidad)")
+    print(f"inversa: {checked} pares localidad-evento contrastados con el Gold")
+    return {"schema_version": 1, "places": [places[key] for key in keys]}
 
 
 def main():
@@ -161,6 +263,7 @@ def main():
             if outside_bad:
                 problems.append(f"{event_id}: zonas parciales dentro del polígono: {outside_bad[:5]}")
         print(f"{event_id}: contactos para {len(per_zone)}/{len(event['locations'])} zonas")
+    places_payload = build_places(planner, catalog, problems)
     if problems:
         print("VALIDACIÓN CON PROBLEMAS:")
         for problem in problems:
@@ -174,6 +277,12 @@ def main():
     target = ROOT / "app/derived_data.js"
     target.write_text(text, encoding="utf-8")
     print(f"Escrito {target} ({len(text)} bytes)")
+    places_text = ("// Visibilidad de cada evento desde cada localidad del catálogo, calculada con\n"
+                   "// src/build_derived_web_data.py (misma matemática del pipeline). No editar a mano.\n"
+                   f"window.ECLIPSE_PLACES = {json.dumps(places_payload, ensure_ascii=False, separators=(',', ':'))};\n")
+    places_target = ROOT / "app/places_data.js"
+    places_target.write_text(places_text, encoding="utf-8")
+    print(f"Escrito {places_target} ({len(places_text)} bytes)")
 
 
 if __name__ == "__main__":

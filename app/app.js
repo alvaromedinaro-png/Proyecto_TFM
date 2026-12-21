@@ -3,6 +3,7 @@
 (() => {
   const data = window.ECLIPSE_PLANNER_DATA;
   const derived = window.ECLIPSE_DERIVED || null;
+  const placesData = window.ECLIPSE_PLACES || null;
   const world = window.ECLIPSE_WORLD_MAP;
   const byId = (id) => document.getElementById(id);
   const familySelect = byId("family-selector");
@@ -1675,6 +1676,168 @@
     syncUrl();
   }
 
+  // Búsqueda inversa: «¿qué se ve desde tu ciudad?». Las localidades son la unión
+  // de las zonas del catálogo y su visibilidad por evento viene calculada con la
+  // misma matemática del pipeline (places_data.js); sin ese fichero el panel no sale.
+  let reverseMatches = [];
+  let reverseActive = -1;
+
+  function reverseCatalogSize() {
+    const ids = new Set();
+    placesData.places.forEach((place) => Object.keys(place.events || {}).forEach((id) => ids.add(id)));
+    return ids.size;
+  }
+
+  function findReverseMatches(query) {
+    const needle = normalizeText(query).trim();
+    if (needle.length < 2) return [];
+    const scored = [];
+    placesData.places.forEach((place) => {
+      const name = normalizeText(place.name);
+      const country = normalizeText(place.country_name);
+      let score = null;
+      if (name.startsWith(needle)) score = 0;
+      else if (name.includes(needle)) score = 1;
+      else if (country.includes(needle)) score = 2;
+      if (score !== null) scored.push({ place, score });
+    });
+    scored.sort((a, b) => a.score - b.score || collator.compare(a.place.name, b.place.name));
+    return scored.slice(0, 8).map((item) => item.place);
+  }
+
+  function closeReverseSuggestions() {
+    const list = byId("reverse-suggestions");
+    list.hidden = true;
+    list.replaceChildren();
+    reverseMatches = [];
+    reverseActive = -1;
+    byId("reverse-input").setAttribute("aria-expanded", "false");
+    byId("reverse-input").removeAttribute("aria-activedescendant");
+  }
+
+  function renderReverseSuggestions() {
+    const list = byId("reverse-suggestions");
+    list.replaceChildren();
+    reverseMatches.forEach((place, index) => {
+      const item = node("li", `reverse-suggestion${index === reverseActive ? " active" : ""}`);
+      item.id = `reverse-suggestion-${index}`;
+      item.setAttribute("role", "option");
+      item.setAttribute("aria-selected", String(index === reverseActive));
+      item.append(node("span", "reverse-suggestion-name", place.name || ""),
+        node("span", "reverse-suggestion-country", place.country_name || ""));
+      item.addEventListener("click", () => selectReversePlace(place));
+      list.append(item);
+    });
+    list.hidden = reverseMatches.length === 0;
+    const input = byId("reverse-input");
+    input.setAttribute("aria-expanded", String(reverseMatches.length > 0));
+    if (reverseActive >= 0) input.setAttribute("aria-activedescendant", `reverse-suggestion-${reverseActive}`);
+    else input.removeAttribute("aria-activedescendant");
+  }
+
+  function reverseEventRow(place, event, entry) {
+    const button = node("button", "reverse-event");
+    button.type = "button";
+    const title = node("span", "reverse-event-title", `${readableDate(event.event_date)} · ${eventTitle(event)}`);
+    const phase = phaseNames[entry.phase] || entry.phase;
+    const parts = [phase];
+    const date = dateValue(entry.peak_utc);
+    const formatter = date && place.timezone ? localFormatter(place.timezone) : null;
+    if (event.event_family === "solar") {
+      if (finite(entry.obscuration_pct)) parts.push(`Disco oculto ${formatted(entry.obscuration_pct, " %")}`);
+      if (date) parts.push(formatter ? `Máximo ${formatter.time.format(date)} hora local` : `Máximo ${peakTime(entry.peak_utc)}`);
+      if (finite(entry.duration_s)) {
+        parts.push(entry.phase === "total" || entry.phase === "annular"
+          ? `Fase central de ${duration(entry.duration_s)}`
+          : `Visible durante ${duration(entry.duration_s)}`);
+      }
+    } else {
+      if (finite(entry.altitude_deg)) parts.push(`Luna a ${formatted(entry.altitude_deg, "°")} en el máximo global`);
+      if (date) parts.push(`${utcTimeFormatter.format(date)} UTC${formatter ? ` · ${formatter.time.format(date)} hora local` : ""}`);
+      if (finite(entry.duration_s)) parts.push(`Fase global de ${duration(entry.duration_s)}`);
+    }
+    button.append(title, node("span", "reverse-event-detail", parts.join(" · ")));
+    button.addEventListener("click", () => openReverseEvent(place, event.event_id));
+    return button;
+  }
+
+  function selectReversePlace(place) {
+    const input = byId("reverse-input");
+    input.value = place.name || "";
+    byId("reverse-clear").hidden = false;
+    closeReverseSuggestions();
+    const box = byId("reverse-results");
+    box.replaceChildren();
+    box.append(node("h3", "reverse-place", `${place.name || "Localidad"} · ${place.country_name || ""}`));
+    const visible = Object.entries(place.events || {})
+      .map(([id, entry]) => ({ entry, event: events.find((item) => item.event_id === id) }))
+      .filter((item) => item.event)
+      .sort((a, b) => a.event.event_date.localeCompare(b.event.event_date));
+    box.append(node("p", "reverse-summary",
+      `Desde aquí se ven ${visible.length} de los ${reverseCatalogSize()} eclipses con datos del catálogo. Pulsa uno para abrirlo en el planificador.`));
+    const list = node("div", "reverse-events");
+    visible.forEach(({ event, entry }) => list.append(reverseEventRow(place, event, entry)));
+    if (!visible.length) list.append(node("p", "", "Ningún eclipse del catálogo es visible desde aquí en esta ventana de años."));
+    box.append(list);
+  }
+
+  // Abre el eclipse elegido en el planificador y, si la localidad es una de sus
+  // zonas analizadas, la selecciona y lleva hasta su tarjeta.
+  function openReverseEvent(place, eventId) {
+    familySelect.value = "all";
+    fillEventOptions();
+    if (![...eventSelect.options].some((option) => option.value === eventId)) return;
+    eventSelect.value = eventId;
+    renderEvent();
+    const zone = locations.find((item) => item.name === place.name
+      && Math.abs(item.latitude - place.latitude) < 0.011
+      && Math.abs(item.longitude - place.longitude) < 0.011);
+    if (zone) {
+      expanded = true;
+      renderLocations();
+      chooseLocation(zone, false);
+      scrollToCard(zone);
+    } else {
+      byId("event-content").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  }
+
+  function initReverseSearch() {
+    if (!placesData || !Array.isArray(placesData.places) || !placesData.places.length) return;
+    byId("reverse-panel").hidden = false;
+    const input = byId("reverse-input");
+    const clear = byId("reverse-clear");
+    input.addEventListener("input", () => {
+      clear.hidden = !input.value;
+      reverseMatches = findReverseMatches(input.value);
+      reverseActive = reverseMatches.length ? 0 : -1;
+      renderReverseSuggestions();
+    });
+    input.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (!reverseMatches.length) return;
+        event.preventDefault();
+        reverseActive = (reverseActive + (event.key === "ArrowDown" ? 1 : -1) + reverseMatches.length) % reverseMatches.length;
+        renderReverseSuggestions();
+      } else if (event.key === "Enter") {
+        if (reverseActive >= 0 && reverseMatches[reverseActive]) {
+          event.preventDefault();
+          selectReversePlace(reverseMatches[reverseActive]);
+        }
+      } else if (event.key === "Escape") {
+        closeReverseSuggestions();
+      }
+    });
+    input.addEventListener("blur", () => setTimeout(closeReverseSuggestions, 150));
+    clear.addEventListener("click", () => {
+      input.value = "";
+      clear.hidden = true;
+      closeReverseSuggestions();
+      byId("reverse-results").replaceChildren();
+      input.focus();
+    });
+  }
+
   function initialize() {
     if (!data || data.schema_version !== 1 || !Array.isArray(data.events)) {
       familySelect.disabled = true;
@@ -1732,6 +1895,7 @@
       renderLocations();
     });
     if (searchClear) searchClear.addEventListener("click", () => clearLocationSearch(true));
+    initReverseSearch();
     // Salto mapa/destinos en pantallas estrechas (control segmentado fijo): lleva a la
     // sección y mueve el foco a su título, como un enlace de salto; el segmento activo
     // sigue a la sección que ocupa el centro de la pantalla.

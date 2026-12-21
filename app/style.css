@@ -334,6 +334,22 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .contacts-table td { font-variant-numeric: tabular-nums; }
 .contacts-table .contact-horizon { white-space: normal; color: var(--amber); font-size: 11.5px; }
 .contacts-note { margin: 8px 0 0; color: var(--muted); font-size: 11.5px; }
+.reverse-panel { margin-bottom: 30px; background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 24px; }
+.reverse-head h2 { margin: 0 0 6px; font-size: 20px; }
+.reverse-head p { margin: 0 0 16px; color: var(--muted); font-size: 13.5px; max-width: 640px; }
+.reverse-search { max-width: 430px; }
+.reverse-suggestions { list-style: none; margin: 8px 0 0; padding: 6px; max-width: 430px; background: var(--white); border: 1px solid var(--field-line); border-radius: 12px; box-shadow: 0 8px 22px var(--shadow); }
+.reverse-suggestion { display: flex; justify-content: space-between; gap: 12px; padding: 9px 10px; border-radius: 8px; cursor: pointer; font-size: 14px; }
+.reverse-suggestion.active, .reverse-suggestion:hover { background: var(--chip); }
+.reverse-suggestion-country { color: var(--muted); font-size: 12.5px; }
+.reverse-results { margin-top: 18px; }
+.reverse-place { margin: 0 0 4px; font-size: 17px; }
+.reverse-summary { margin: 0 0 14px; color: var(--muted); font-size: 13px; }
+.reverse-events { display: grid; gap: 8px; }
+.reverse-event { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 11px 14px; background: var(--field); border: 1px solid var(--field-line); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; }
+.reverse-event:hover, .reverse-event:focus-visible { border-color: var(--teal); }
+.reverse-event-title { font-weight: 650; font-size: 14px; }
+.reverse-event-detail { color: var(--muted); font-size: 12.5px; }
 /* Mapa con teselas (Leaflet). Los colores de Leaflet llegan como atributos SVG y estas reglas los sustituyen. */
 .map-container.leaflet-world { font: inherit; z-index: 0; }.leaflet-world .map-country { fill: transparent; stroke: none; }
 .leaflet-world .map-country.available { fill: var(--teal); fill-opacity: .2; stroke: var(--teal); stroke-width: 1; stroke-opacity: .75; cursor: pointer; transition: fill-opacity .15s; }
