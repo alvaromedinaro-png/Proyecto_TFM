@@ -14,6 +14,10 @@ Flujo de /api/prices para un destino:
 
 La clave se lee de la variable de entorno RAPIDAPI_KEY o del archivo ~/.rapidapi_key, nunca del repositorio.
 Solo se envían a los servicios el nombre del destino, sus coordenadas, las fechas y el número de personas.
+
+Despliegue detrás de un túnel o proxy (p. ej. el servidor de casa): PLANNER_ALLOWED_HOSTS añade
+los Host públicos aceptados a los locales de siempre, y PLANNER_API_HOSTS limita en qué Host
+responde /api/* (fuera de ellos, 404), para no ofrecer la cuota de la clave a todo Internet.
 """
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -405,9 +409,18 @@ class Handler(SimpleHTTPRequestHandler):
     def _host_ok(self):
         # Solo se atiende al propio equipo: un Host distinto (una web abierta en el
         # navegador que apunta a 127.0.0.1, o un nombre reapuntado por DNS rebinding)
-        # no debe poder disparar la API ni gastar la cuota de precios.
+        # no debe poder disparar la API ni gastar la cuota de precios. Un despliegue
+        # detrás de túnel/proxy declara sus Host públicos en PLANNER_ALLOWED_HOSTS.
         port = self.server.server_address[1]
-        return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}")
+        allowed = {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+        allowed.update(h.strip() for h in os.environ.get("PLANNER_ALLOWED_HOSTS", "").split(",") if h.strip())
+        return self.headers.get("Host", "") in allowed
+
+    def _api_ok(self):
+        # Con PLANNER_API_HOSTS, /api/* solo responde en esos Host: la versión
+        # pública sirve la app completa sin ofrecer la cuota de la clave de precios.
+        hosts = {h.strip() for h in os.environ.get("PLANNER_API_HOSTS", "").split(",") if h.strip()}
+        return not hosts or self.headers.get("Host", "") in hosts
 
     def do_HEAD(self):
         # SimpleHTTPRequestHandler serviría HEAD de cualquier archivo del proyecto
@@ -426,6 +439,9 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_error(403)
             return
         url = urlparse(self.path)
+        if url.path.startswith("/api/") and not self._api_ok():
+            self.send_error(404)
+            return
         if url.path == "/":
             self.send_response(302)
             self.send_header("Location", "/app/index.html")

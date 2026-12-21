@@ -248,6 +248,50 @@ class AppServerTest(unittest.TestCase):
             httpd.shutdown()
             httpd.server_close()
 
+    def test_api_only_answers_on_its_configured_host(self):
+        import http.client
+        import os
+        server.Handler.service = server.PriceService(None, FakeClient(), self.cache)
+        httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+        thread.start()
+        port = httpd.server_address[1]
+
+        def get(path, host):
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("GET", path, headers={"Host": host})
+            response = conn.getresponse()
+            response.read()
+            conn.close()
+            return response.status
+
+        previous = {name: os.environ.get(name) for name in ("PLANNER_ALLOWED_HOSTS", "PLANNER_API_HOSTS")}
+        os.environ["PLANNER_ALLOWED_HOSTS"] = "privado.example"
+        os.environ["PLANNER_API_HOSTS"] = "privado.example"
+        try:
+            # En el host privado responde todo; en el resto de hosts permitidos se
+            # sirve la app pero no la API; un Host no declarado se rechaza entero.
+            self.assertEqual(get("/api/status", "privado.example"), 200)
+            self.assertEqual(get("/app/index.html", "privado.example"), 200)
+            self.assertEqual(get("/app/index.html", f"127.0.0.1:{port}"), 200)
+            self.assertEqual(get("/api/status", f"127.0.0.1:{port}"), 404)
+            self.assertEqual(get("/app/index.html", "desconocido.example"), 403)
+            # HEAD tampoco revela archivos fuera de la app.
+            conn = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
+            conn.request("HEAD", "/src/app_server.py", headers={"Host": f"127.0.0.1:{port}"})
+            response = conn.getresponse()
+            response.read()
+            conn.close()
+            self.assertEqual(response.status, 404)
+        finally:
+            for name, value in previous.items():
+                if value is None:
+                    os.environ.pop(name, None)
+                else:
+                    os.environ[name] = value
+            httpd.shutdown()
+            httpd.server_close()
+
 
 if __name__ == "__main__":
     unittest.main()
