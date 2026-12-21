@@ -1164,6 +1164,7 @@
     showMapDetail(location);
     syncUrl();
     if (!openPanel) return;
+    renderPlanB(location);
     if (window.EclipseLive && finite(location.latitude) && finite(location.longitude)) window.EclipseLive.show(location, selectedEvent, options || undefined);
     const panel = byId("destination-panel");
     if (panel && !panel.hidden) {
@@ -1836,6 +1837,69 @@
       byId("reverse-results").replaceChildren();
       input.focus();
     });
+  }
+
+  // Plan B por nubes: alternativas al destino elegido con mejor probabilidad
+  // de cielo despejado, solo con la climatología ya cargada en el catálogo.
+  function haversineKm(a, b) {
+    const toRad = Math.PI / 180;
+    const dLat = (b.latitude - a.latitude) * toRad;
+    const dLon = (b.longitude - a.longitude) * toRad;
+    const h = Math.sin(dLat / 2) ** 2
+      + Math.cos(a.latitude * toRad) * Math.cos(b.latitude * toRad) * Math.sin(dLon / 2) ** 2;
+    return 2 * 6371 * Math.asin(Math.sqrt(h));
+  }
+
+  function planBAlternatives(location) {
+    const mine = finite(location.clear_probability_pct) ? location.clear_probability_pct : null;
+    const scored = locations
+      .filter((item) => item._key !== location._key && finite(item.clear_probability_pct)
+        && (mine === null || item.clear_probability_pct > mine + 0.5))
+      .map((item) => ({ item, distance: haversineKm(location, item) }));
+    for (const radius of [1000, 2500]) {
+      const within = scored.filter((entry) => entry.distance <= radius)
+        .sort((a, b) => b.item.clear_probability_pct - a.item.clear_probability_pct || a.distance - b.distance);
+      if (within.length) return { list: within.slice(0, 3), radius, mine };
+    }
+    return { list: [], radius: 2500, mine };
+  }
+
+  function renderPlanB(location) {
+    const box = byId("plan-b");
+    if (!box) return;
+    box.replaceChildren();
+    const { list, radius, mine } = planBAlternatives(location);
+    if (!list.length) {
+      box.append(node("p", "planb-empty", mine === null
+        ? "Ninguna zona con dato de climatología ofrece alternativa a menos de 2.500 km."
+        : `Ninguna otra zona del catálogo supera su probabilidad de cielo despejado (${formatted(mine, " %")}) a menos de 2.500 km.`));
+      return;
+    }
+    box.append(node("p", "planb-intro", mine === null
+      ? `Este destino no tiene dato de climatología; alternativas a menos de ${radius.toLocaleString("es-ES")} km con probabilidad de cielo despejado:`
+      : `Alternativas a menos de ${radius.toLocaleString("es-ES")} km con más probabilidad de cielo despejado que este destino (${formatted(mine, " %")}):`));
+    const listNode = node("div", "planb-list");
+    list.forEach(({ item, distance }) => {
+      const button = node("button", "planb-item");
+      button.type = "button";
+      const parts = [`a ${Math.round(distance).toLocaleString("es-ES")} km`, `cielo despejado ${formatted(item.clear_probability_pct, " %")}`];
+      if (selectedEvent.event_family === "solar" && finite(item.phase_duration_s)
+        && (item.local_phase === "total" || item.local_phase === "annular")) {
+        parts.push(`${item.local_phase === "total" ? "Totalidad" : "Anularidad"} de ${duration(item.phase_duration_s)}`);
+      } else if (finite(item.obscuration_pct)) {
+        parts.push(`disco oculto ${formatted(item.obscuration_pct, " %")}`);
+      }
+      button.append(node("span", "planb-name", `${item.name} · ${item.country_name || ""}`),
+        node("span", "planb-detail", parts.join(" · ")));
+      button.addEventListener("click", () => {
+        chooseLocation(item, true);
+        const panel = byId("destination-panel");
+        if (panel) panel.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+      listNode.append(button);
+    });
+    box.append(listNode);
+    box.append(node("p", "planb-note", "Probabilidades de la climatología de 30 años ya cargada en el catálogo; no es la previsión para ese día."));
   }
 
   // Vista «Día del eclipse» para el destino elegido: cuenta atrás, línea de

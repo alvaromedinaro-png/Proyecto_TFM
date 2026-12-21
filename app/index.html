@@ -10,21 +10,21 @@
   <meta property="og:description" content="Eclipses solares y lunares de los próximos tres años: zonas de observación, climatología histórica, ranking de destinos, pronóstico y alojamientos.">
   <meta property="og:image" content="https://alvaromedinaro-png.github.io/Proyecto_TFM/app/img/eclipses/solar-total.jpg">
   <title>Planificador de eclipses</title>
-  <script src="theme.js?v=20261221-5"></script>
-  <script src="back-to-top.js?v=20261221-5" defer></script>
+  <script src="theme.js?v=20261221-6"></script>
+  <script src="back-to-top.js?v=20261221-6" defer></script>
   <!-- Mapas con teselas (Leaflet): el de zonas y el del destino. Sin conexión el de zonas se dibuja
        con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. El mapa
        vectorial del destino (MapLibre GL + OpenFreeMap) lo carga live.js al abrir un destino. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261221-5">
+  <link rel="stylesheet" href="style.css?v=20261221-6">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous" defer></script>
   <script src="../data/gold/planner_data.js" defer></script>
-  <script src="derived_data.js?v=20261221-5" defer></script>
-  <script src="places_data.js?v=20261221-5" defer></script>
-  <script src="world-map.js?v=20261221-5" defer></script>
-  <script src="live.js?v=20261221-5" defer></script>
-  <script src="app.js?v=20261221-5" defer></script>
+  <script src="derived_data.js?v=20261221-6" defer></script>
+  <script src="places_data.js?v=20261221-6" defer></script>
+  <script src="world-map.js?v=20261221-6" defer></script>
+  <script src="live.js?v=20261221-6" defer></script>
+  <script src="app.js?v=20261221-6" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#event-selector">Ir al selector de eclipses</a>
@@ -214,6 +214,10 @@
               <p class="live-note">Precio y disponibilidad definitivos: en Booking o Google Maps para tus fechas. Para eclipses lejanos, muchos alojamientos todavía no aceptan reservas.</p>
             </section>
           </div>
+          <section class="live-block planb-block" aria-labelledby="planb-title">
+            <h4 id="planb-title">Plan B si hay nubes</h4>
+            <div id="plan-b"></div>
+          </section>
         </section>
         <aside class="reading-note" aria-label="Cómo interpretar los resultados">
           <span class="note-icon" aria-hidden="true">i</span>

@@ -378,6 +378,14 @@ h2 { margin: 0; font-size: clamp(25px, 3vw, 34px); letter-spacing: -.025em; font
 .day-view.field .day-countdown { font-size: clamp(28px, 6vw, 44px); }
 .day-view.field .secondary-button { background: #000; color: #ff5040; border-color: #66150d; }
 @media (max-width: 700px) { .day-item { flex-direction: column; gap: 4px; } }
+.planb-block { margin-top: 18px; }
+.planb-intro, .planb-empty { color: var(--muted); font-size: 13px; margin: 0 0 10px; }
+.planb-list { display: grid; gap: 8px; }
+.planb-item { display: flex; flex-direction: column; gap: 2px; align-items: flex-start; text-align: left; padding: 10px 12px; background: var(--field); border: 1px solid var(--field-line); border-radius: 10px; color: var(--ink); font: inherit; cursor: pointer; }
+.planb-item:hover, .planb-item:focus-visible { border-color: var(--teal); }
+.planb-name { font-weight: 650; font-size: 14px; }
+.planb-detail { color: var(--muted); font-size: 12.5px; }
+.planb-note { color: var(--muted); font-size: 12px; margin: 10px 0 0; }
 /* Mapa con teselas (Leaflet). Los colores de Leaflet llegan como atributos SVG y estas reglas los sustituyen. */
 .map-container.leaflet-world { font: inherit; z-index: 0; }.leaflet-world .map-country { fill: transparent; stroke: none; }
 .leaflet-world .map-country.available { fill: var(--teal); fill-opacity: .2; stroke: var(--teal); stroke-width: 1; stroke-opacity: .75; cursor: pointer; transition: fill-opacity .15s; }
