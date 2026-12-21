@@ -2049,6 +2049,87 @@
     byId("day-open").focus({ preventScroll: true });
   }
 
+  // Portada: banda compacta con el próximo eclipse del catálogo, su cuenta
+  // atrás (al máximo de la mejor zona española, o de la mejor zona si desde
+  // España no se ve) y qué se aprecia desde España.
+  let nextEventRef = null;
+  let nextTarget = null;
+
+  function bestZone(zones, phases) {
+    const rank = (zone) => { const index = phases.indexOf(zone.local_phase); return index === -1 ? 9 : index; };
+    return [...zones].sort((a, b) => rank(a) - rank(b)
+      || (b.obscuration_pct || 0) - (a.obscuration_pct || 0)
+      || (b.phase_duration_s || 0) - (a.phase_duration_s || 0))[0] || null;
+  }
+
+  function shortZoneName(zone) {
+    return (zone.name || "").split(",")[0];
+  }
+
+  function initNextPanel() {
+    const panel = byId("next-panel");
+    if (!panel) return;
+    const now = Date.now();
+    for (const event of events) {
+      if (!Array.isArray(event.locations) || !event.locations.length) continue;
+      const lastPeak = Math.max(...event.locations.map((zone) => dateValue(zone.peak_time_utc)?.getTime() || 0));
+      if (lastPeak <= now) continue;
+      const spanish = event.locations.filter((zone) => zone.country_code === "ES");
+      const hero = bestZone(spanish.length ? spanish : event.locations,
+        ["total", "annular", "partial", "penumbral"]);
+      if (!hero) continue;
+      nextEventRef = event;
+      nextTarget = dateValue(hero.peak_time_utc);
+      byId("next-title").textContent = `${readableDate(event.event_date)} · ${eventTitle(event)}`;
+      const parts = [];
+      if (spanish.length) {
+        const phase = phaseNames[hero.local_phase] || hero.local_phase;
+        let text = `Desde España se ve ${event.event_family === "solar" ? "un eclipse " : "un eclipse lunar "}${phase.toLowerCase()}: en ${shortZoneName(hero)}`;
+        if (event.event_family === "solar" && finite(hero.obscuration_pct)) text += ` el disco se oculta un ${formatted(hero.obscuration_pct, " %")}`;
+        if ((hero.local_phase === "total" || hero.local_phase === "annular") && finite(hero.phase_duration_s)) {
+          text += ` y la fase central dura ${duration(hero.phase_duration_s)}`;
+        }
+        parts.push(`${text}.`);
+        const ceuta = spanish.find((zone) => zone.name === "Ceuta");
+        if (ceuta && ceuta !== hero) {
+          let extra = `En Ceuta: ${phaseNames[ceuta.local_phase] || ceuta.local_phase}`;
+          if (finite(ceuta.phase_duration_s) && (ceuta.local_phase === "total" || ceuta.local_phase === "annular")) extra += ` de ${duration(ceuta.phase_duration_s)}`;
+          if (ceuta.timezone && dateValue(ceuta.peak_time_utc)) extra += `, máximo a las ${localFormatter(ceuta.timezone).time.format(dateValue(ceuta.peak_time_utc))}`;
+          parts.push(`${extra}.`);
+        }
+      } else {
+        const centralCountries = [...new Set(event.locations
+          .filter((zone) => zone.local_phase === "total" || zone.local_phase === "annular")
+          .map((zone) => zone.country_name).filter(Boolean))].slice(0, 3);
+        parts.push(centralCountries.length
+          ? `Desde España no se aprecia; la franja central pasa por ${centralCountries.join(", ")}.`
+          : "Desde España no se aprecia este eclipse.");
+        parts.push(`El mejor punto del catálogo es ${shortZoneName(hero)} (${hero.country_name || ""}).`);
+      }
+      byId("next-spain").textContent = parts.join(" ");
+      panel.hidden = false;
+      const update = () => {
+        const box = byId("next-countdown");
+        if (!nextTarget) { box.textContent = ""; return; }
+        const remaining = nextTarget.getTime() - Date.now();
+        const heroTime = hero.timezone ? localFormatter(hero.timezone).time.format(nextTarget) : `${peakTime(hero.peak_time_utc)} UTC`;
+        box.textContent = remaining > 0
+          ? `Faltan ${formatRemaining(remaining)} para el máximo en ${shortZoneName(hero)} (${heroTime})`
+          : `El máximo en ${shortZoneName(hero)} es hoy (${heroTime})`;
+      };
+      update();
+      setInterval(update, 1000);
+      byId("next-open").addEventListener("click", () => {
+        familySelect.value = "all";
+        fillEventOptions();
+        eventSelect.value = event.event_id;
+        renderEvent();
+        document.querySelector(".hero-row").scrollIntoView({ behavior: "smooth", block: "start" });
+      });
+      return;
+    }
+  }
+
   function initialize() {
     if (!data || data.schema_version !== 1 || !Array.isArray(data.events)) {
       familySelect.disabled = true;
@@ -2107,6 +2188,7 @@
     });
     if (searchClear) searchClear.addEventListener("click", () => clearLocationSearch(true));
     initReverseSearch();
+    initNextPanel();
     // Salto mapa/destinos en pantallas estrechas (control segmentado fijo): lleva a la
     // sección y mueve el foco a su título, como un enlace de salto; el segmento activo
     // sigue a la sección que ocupa el centro de la pantalla.
