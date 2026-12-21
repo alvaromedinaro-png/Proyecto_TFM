@@ -63,7 +63,7 @@ class ReproducibleExampleTests(unittest.TestCase):
         expected = json.loads((sources.ROOT / example.EXAMPLE / "pipeline_quality_report.json").read_text(encoding="utf-8"))
         with tempfile.TemporaryDirectory() as temp:
             gold, report = example.rebuild(Path(temp))
-            self.assertEqual(example.compare(report, expected), [])
+            self.assertEqual(example.compare(gold, sources.ROOT / example.EXAMPLE, report, expected), [])
             for filename, digest in expected["output_sha256"].items():
                 if filename not in example.DATE_DEPENDENT:
                     self.assertEqual(sources.file_sha256(sources.ROOT / example.EXAMPLE / filename), digest, filename)

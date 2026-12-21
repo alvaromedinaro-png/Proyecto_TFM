@@ -1,7 +1,8 @@
 """Ejemplo pequeño reconstruible sin red: eclipse del 2 de agosto de 2027 con cinco años de histórico.
 
 Copia en una carpeta temporal solo las fuentes Bronze versionadas, rehace Silver y Gold con el
-código actual y compara los hashes con data/example/2027-08-02/pipeline_quality_report.json.
+código actual y compara el resultado, con tolerancia numérica, con la referencia guardada en
+data/example/2027-08-02/.
 """
 import argparse
 from datetime import date, timedelta
@@ -9,6 +10,8 @@ import json
 from pathlib import Path
 import shutil
 import tempfile
+
+import pandas as pd
 
 try:
     from . import eclipse_sources as sources
@@ -50,9 +53,26 @@ def rebuild(target, root=sources.ROOT):
     return target / "data/gold/events" / EVENT_DATE, report
 
 
-def compare(report, expected):
-    differences = [filename for filename in SNAPSHOT_FILES if filename not in DATE_DEPENDENT
-                   and report["output_sha256"][filename] != expected["output_sha256"].get(filename)]
+def compare(rebuilt, reference, report, expected):
+    """Compara la reconstrucción con la referencia guardada, archivo a archivo.
+
+    Los CSV se comparan por contenido con tolerancia numérica, como en el experimento
+    de ML: la representación decimal de un flotante puede diferir en el último dígito
+    entre plataformas o versiones de numpy sin que el resultado cambie, y comparar los
+    hashes byte a byte daría un falso «distinto» en un equipo distinto al que generó la
+    referencia. El hash exacto se reserva a las entradas Bronze, idénticas por
+    construcción. La versión del código sí debe coincidir exactamente.
+    """
+    differences = []
+    for filename in SNAPSHOT_FILES:
+        if filename in DATE_DEPENDENT:
+            continue
+        try:
+            pd.testing.assert_frame_equal(pd.read_csv(rebuilt / filename),
+                                          pd.read_csv(reference / filename),
+                                          check_exact=False, atol=1e-6, rtol=1e-6)
+        except (AssertionError, FileNotFoundError, ValueError):
+            differences.append(filename)
     if report["code_sha256"] != expected.get("code_sha256"):
         differences.append("code_sha256")
     return differences
@@ -71,8 +91,8 @@ def main(argv=None):
                 shutil.copyfile(gold / filename, destination / filename)
             print(f"Ejemplo guardado en {EXAMPLE.as_posix()}")
             return 0
-    expected = json.loads((destination / "pipeline_quality_report.json").read_text(encoding="utf-8"))
-    differences = compare(report, expected)
+        expected = json.loads((destination / "pipeline_quality_report.json").read_text(encoding="utf-8"))
+        differences = compare(gold, destination, report, expected)
     for filename in SNAPSHOT_FILES:
         state = ("no se compara (depende del día)" if filename in DATE_DEPENDENT
                  else "distinto" if filename in differences else "idéntico")

@@ -53,8 +53,8 @@
   "forecast": {
     "requested_start": "2027-07-31",
     "requested_end": "2027-08-04",
-    "forecast_horizon_start": "2026-11-15",
-    "forecast_horizon_end": "2026-11-30",
+    "forecast_horizon_start": "2026-12-21",
+    "forecast_horizon_end": "2027-01-05",
     "status": "outside_forecast_horizon",
     "reason": "No operational forecast exists for these dates; historical climatology remains separate."
   },
@@ -132,26 +132,26 @@
     "locations_sha256": null
   },
   "reused_preparation": false,
-  "prepared_at_utc": "2026-11-15T21:24:48.954705+00:00",
+  "prepared_at_utc": "2026-12-21T14:28:33.829965+00:00",
   "output_sha256": {
     "climate_event_samples.csv": "e655cf799108bfca1b5ee66d449262fb3d800d1c93cdb6dc75c254e4eeaf4c9e",
-    "planning_ml_dataset.csv": "fffe06a6563dcf3635ece7a61e4af37ef901422f94ed60dc26a78b26f3a8ad51",
-    "location_ranking.csv": "a68605c2ba4c7b965b038b641b1488cb0da1506cd4b02c8c865c7671860cc194",
-    "destination_ranking.csv": "518aa3ab586e6814729b3c6bb99fa595eff25c430701234d894b3857a3d80c0d",
-    "astronomical_references.csv": "09027561a6c93acd7b9e0b45d7d7724de6959adce7c4ac8923fdbf335b0dd562",
+    "planning_ml_dataset.csv": "2a4a149ab3f9019c5163327774f09fefaa3b821c3d8558484c1aca3c4f2a841c",
+    "location_ranking.csv": "d688f899fe3e9824a198a73e3530534dcfd6bf80d04c85fbf2a202ef8f2ee3d3",
+    "destination_ranking.csv": "154c9becb4b64d8044f6378cda1fa82d5ff3e680c2db66cae4df13212f4f15eb",
+    "astronomical_references.csv": "54b1172c9053f9713f275fa283b547fa217bc9576cb8bb600924b59a442330bb",
     "climate_daily_summary.csv": "90e87500009008003266ab7a09756a4383a42cc3859ba776d1ea0910c1b04465",
     "climate_daily_conditions.csv": "8bcc91b509e9fd3d12b988ea0a543ee4a39910a77909ecf419b3ed6cbc8743c0",
     "operational_forecast.csv": "f137d9f9453ece613b4934297e55cc79828ad7e2e462ecf0671896d240e12aa7",
-    "forecast_status.json": "f899f76a686f92a763aa23f8766b9f55cb2498ffee84698950b5f9b429abc932"
+    "forecast_status.json": "19adb23a2ae1cfae7b3203f9a25cbada3dc9f5ff402f00700bc2f6f46aba36cc"
   },
   "code_sha256": {
     "eclipse_catalogs.py": "3584398932a2f324bb64695978e1ea4189dc2193cbc1905efb0f4d80b13076d7",
     "eclipse_era5_cds.py": "0564d0107230c3dd2862adb241129377236734dda5483cc4c36fa64d64acccfe",
-    "eclipse_example.py": "cf6bf91982e5ed890826e695a753aa190b4caed8fbc1b524d326e6f43459fa00",
+    "eclipse_example.py": "375fb01321831f38e1a244dd43064ad75be74e9b40c05afcd3233674faea07c3",
     "eclipse_geography.py": "f2531c98ba44517a8c98ea71e5a6889561ee4fe80d00d35d5dff5f37387b4e48",
     "eclipse_locations.py": "eb24797a521e6d1e3f7b853434131ba5705893fd8eceefdf307a2dddef7c998f",
     "eclipse_pipeline.py": "54119a1477688958102360eae9f2ebfc92a85705ef8a955da2f9e62eb8dcd85c",
-    "eclipse_product.py": "e36ba5625b39cb2152deeaaeff5995ae7c1942170e38fdf90e959be1f1084d05",
+    "eclipse_product.py": "45179ac4add4ad19b9178d547b753c6cbe175738271a783a4c1c8217fb549b40",
     "eclipse_sources.py": "6662fca561367756b58b55f0d4bb14c0903164a26c3360b53280bd410c5ba96f"
   }
 }

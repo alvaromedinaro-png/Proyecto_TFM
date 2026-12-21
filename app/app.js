@@ -1313,6 +1313,14 @@
 
   function renderEvent() {
     selectedEvent = events.find((event) => event.event_id === eventSelect.value);
+    // La dirección de la página lleva el eclipse elegido (?e=…): el botón de copiar
+    // enlace y cualquier enlace pegado abren directamente este eclipse.
+    try {
+      const url = new URL(window.location.href);
+      if (selectedEvent) url.searchParams.set("e", selectedEvent.event_id);
+      else url.searchParams.delete("e");
+      window.history.replaceState(null, "", url);
+    } catch (error) { /* En contextos sin historial editable (p. ej. file://) se sigue sin enlace. */ }
     byId("event-content").hidden = !selectedEvent;
     if (!selectedEvent) {
       countrySelect.replaceChildren(node("option", "", "Selecciona un eclipse"));
@@ -1470,7 +1478,33 @@
       mapCenter = [mapWidth / 2, mapHeight / 2];
       updateMapView();
     });
+    // Si el enlace trae un eclipse (?e=…), se abre directamente ese.
+    const wantedId = new URLSearchParams(window.location.search).get("e");
+    const wantedEvent = wantedId && events.find((event) => event.event_id === wantedId);
+    if (wantedEvent) familySelect.value = wantedEvent.event_family;
     fillEventOptions();
+    if (wantedEvent && [...eventSelect.options].some((option) => option.value === wantedEvent.event_id)) {
+      eventSelect.value = wantedEvent.event_id;
+      renderEvent();
+    }
+    byId("share-event").addEventListener("click", async () => {
+      const button = byId("share-event");
+      const link = window.location.href;
+      let copied = false;
+      try { await navigator.clipboard.writeText(link); copied = true; }
+      catch (error) {
+        const area = document.createElement("textarea");
+        area.value = link;
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.append(area);
+        area.select();
+        try { copied = document.execCommand("copy"); } catch (ignored) {}
+        area.remove();
+      }
+      button.textContent = copied ? "Enlace copiado ✓" : "Copia el enlace de la barra de direcciones";
+      window.setTimeout(() => { button.textContent = "Copiar enlace a este eclipse"; }, 2600);
+    });
     if (!events.length) {
       const empty = byId("load-error");
       empty.hidden = false;

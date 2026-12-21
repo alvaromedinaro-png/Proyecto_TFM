@@ -596,10 +596,14 @@ def export_planner_data(events: pd.DataFrame, planning_start: str, planning_end_
         payload["map_status"] = {"status": "unavailable", "reason": str(error)}
     serialized = json.dumps(payload, ensure_ascii=True, allow_nan=False, indent=2)
     serialized = serialized.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+    # La copia .js no la lee nadie: va compacta, sin sangría, para que la app pese
+    # menos al cargarse. La .json conserva el formato legible como documento de datos.
+    compact = json.dumps(payload, ensure_ascii=True, allow_nan=False, separators=(",", ":"))
+    compact = compact.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     directory = Path(root) / "data/gold"
     directory.mkdir(parents=True, exist_ok=True)
     for filename, content in (("planner_data.json", serialized + "\n"),
-                              ("planner_data.js", "window.ECLIPSE_PLANNER_DATA = " + serialized + ";\n")):
+                              ("planner_data.js", "window.ECLIPSE_PLANNER_DATA = " + compact + ";\n")):
         destination = directory / filename
         temporary = destination.with_suffix(destination.suffix + ".tmp")
         temporary.write_text(content, encoding="utf-8", newline="\n")

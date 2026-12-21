@@ -402,7 +402,29 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(payload)
 
+    def _host_ok(self):
+        # Solo se atiende al propio equipo: un Host distinto (una web abierta en el
+        # navegador que apunta a 127.0.0.1, o un nombre reapuntado por DNS rebinding)
+        # no debe poder disparar la API ni gastar la cuota de precios.
+        port = self.server.server_address[1]
+        return self.headers.get("Host", "") in (f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}")
+
+    def do_HEAD(self):
+        # SimpleHTTPRequestHandler serviría HEAD de cualquier archivo del proyecto
+        # sin pasar por la restricción de rutas de do_GET: se aplica la misma.
+        if not self._host_ok():
+            self.send_error(403)
+            return
+        url = urlparse(self.path)
+        if not posixpath.normpath(unquote(url.path)).startswith(STATIC_PREFIXES):
+            self.send_error(404)
+            return
+        super().do_HEAD()
+
     def do_GET(self):
+        if not self._host_ok():
+            self.send_error(403)
+            return
         url = urlparse(self.path)
         if url.path == "/":
             self.send_response(302)
