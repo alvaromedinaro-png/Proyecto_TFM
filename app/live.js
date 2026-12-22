@@ -56,6 +56,22 @@ window.EclipseLive = (() => {
   let nearbyCollapsed = true; // por defecto solo el más cercano, para no tapar el mapa
   let refMarker = null;
   let popupJustClosed = false;
+  // Zoom cooperativo del mapa de alojamientos, como en el mapa de zonas: la rueda
+  // desplaza la página salvo con Ctrl/Cmd o con el mapa capturado. La zona de captura
+  // es el bloque entero de «Dónde alojarse» —el mapa y sus controles asociados: el
+  // formulario de estancia, los chips de categoría, la lista— porque cambiar esos
+  // ajustes es seguir usando el mapa y no debe soltar la rueda. El registro de zonas
+  // es compartido con el mapa de zonas (app.js): un clic dentro de la zona del otro
+  // mapa no cambia el estado de este, y solo un clic fuera de todas las zonas libera.
+  const wheelZones = window.__mapWheelZones || (window.__mapWheelZones = []);
+  const lodgingMapEl = byId("lodging-map");
+  const lodgingZone = lodgingMapEl ? lodgingMapEl.closest("section") : null;
+  if (lodgingZone && !wheelZones.includes(lodgingZone)) wheelZones.push(lodgingZone);
+  let lodgingWheelArmed = false;
+  document.addEventListener("pointerdown", (event) => {
+    if (lodgingZone && lodgingZone.contains(event.target)) lodgingWheelArmed = true;
+    else if (!wheelZones.some((zone) => zone.contains(event.target))) lodgingWheelArmed = false;
+  }, true);
   let serverStatus = null;
   // Filtros del alojamiento. Se conservan al cambiar de destino, como las personas del formulario.
   const lodgingGroups = {
@@ -672,14 +688,13 @@ window.EclipseLive = (() => {
     container.hidden = false;
     if (!map) {
       map = window.L.map(container, { scrollWheelZoom: true, wheelPxPerZoomLevel: 90 });
-      // Zoom cooperativo, como en el mapa de zonas: la rueda desplaza la página salvo con
-      // Ctrl/Cmd o después de pulsar dentro del mapa. Se intercepta en el padre, en fase
-      // de captura, antes de que la rueda llegue a Leaflet; sin preventDefault, la página
-      // se desplaza con normalidad. Botones, doble clic y pinza táctil quedan intactos.
-      let wheelArmed = false;
-      document.addEventListener("pointerdown", (event) => { wheelArmed = container.contains(event.target); }, true);
+      // Zoom cooperativo, como en el mapa de zonas: se intercepta la rueda en el padre,
+      // en fase de captura, antes de que llegue a Leaflet, y solo se frena si el mapa no
+      // está capturado (la captura la decide el pointerdown del bloque, más arriba);
+      // sin preventDefault, la página se desplaza con normalidad. Botones, doble clic y
+      // pinza táctil quedan intactos.
       container.parentElement.addEventListener("wheel", (event) => {
-        if (!container.contains(event.target) || event.ctrlKey || event.metaKey || wheelArmed) return;
+        if (!container.contains(event.target) || event.ctrlKey || event.metaKey || lodgingWheelArmed) return;
         event.stopPropagation();
       }, { capture: true, passive: true });
       map.setMaxZoom(18);

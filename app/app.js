@@ -66,6 +66,11 @@
   // Zoom con rueda en el mapa de zonas: solo tras pulsar dentro del mapa o con Ctrl/Cmd;
   // sin eso la rueda desplaza la página, como en el resto de la web.
   let mapWheelArmed = false;
+  // Registro compartido de zonas de captura de la rueda (este mapa y el de alojamientos,
+  // en live.js): cada mapa anota su zona —el mapa y sus controles asociados— y decide
+  // con la misma regla: un pointerdown dentro de su zona lo captura; dentro de la zona
+  // del otro mapa no cambia su estado; fuera de todas las zonas, lo libera.
+  const wheelZones = window.__mapWheelZones || (window.__mapWheelZones = []);
   let mapSvg = null;
   let mapZoom = 1;
   let mapCenter = [mapWidth / 2, mapHeight / 2];
@@ -2419,11 +2424,18 @@
     byId("map-zoom-in").addEventListener("click", () => leafletMap ? leafletMap.zoomIn() : zoomMapAt(2));
     byId("map-zoom-out").addEventListener("click", () => leafletMap ? leafletMap.zoomOut() : zoomMapAt(1 / 2));
     // Zoom cooperativo con la rueda, patrón de Google Maps: la rueda desplaza la página
-    // salvo con Ctrl/Cmd o después de pulsar dentro del mapa. Así el mapa no secuestra
-    // el desplazamiento al pasar el cursor por encima.
+    // salvo con Ctrl/Cmd o con el mapa capturado. Así el mapa no secuestra el
+    // desplazamiento al pasar el cursor por encima.
     const mapContainer = byId("map-container");
+    // La zona de este mapa es su panel entero (botones de zoom, leyenda y detalle de la
+    // zona incluidos) más la barra lateral de filtros: cambiar la configuración del
+    // mapa —un filtro, la ordenación, el botón +— es seguir usándolo y no debe soltar
+    // la rueda. Solo un clic en contenido ajeno al mapa y a sus controles la libera.
+    const mapZones = [mapContainer.closest(".map-panel"), byId("filters-sidebar")].filter(Boolean);
+    mapZones.forEach((zone) => { if (!wheelZones.includes(zone)) wheelZones.push(zone); });
     document.addEventListener("pointerdown", (event) => {
-      mapWheelArmed = mapContainer.contains(event.target);
+      if (mapZones.some((zone) => zone.contains(event.target))) mapWheelArmed = true;
+      else if (!wheelZones.some((zone) => zone.contains(event.target))) mapWheelArmed = false;
     }, true);
     // Leaflet captura la rueda él mismo: se intercepta en el padre, en fase de captura,
     // antes de que le llegue; sin preventDefault, la página se desplaza con normalidad.

@@ -426,6 +426,22 @@ class ProductSnapshotTests(unittest.TestCase):
         marker.write_text(json.dumps({"failed_at_utc": "2026-10-05T08:00:00+00:00"}), encoding="utf-8")
         self.assertEqual(self.build([selected])["events"][0]["status"], "ready")
 
+    def test_cooperative_wheel_zoom_uses_zones_not_the_bare_map(self):
+        # El zoom cooperativo se decide por zonas (el mapa y sus controles asociados),
+        # no por el contenedor pelado del mapa: cambiar un filtro, un chip de categoría
+        # o la estancia es seguir usando el mapa y no debe devolver la rueda a la página.
+        root = Path(product.__file__).resolve().parents[1]
+        app_js = (root / "app/app.js").read_text(encoding="utf-8")
+        live_js = (root / "app/live.js").read_text(encoding="utf-8")
+        for script in (app_js, live_js):
+            self.assertIn("__mapWheelZones", script)
+        self.assertIn('closest(".map-panel")', app_js)
+        self.assertIn('"filters-sidebar"', app_js)
+        self.assertNotIn("mapWheelArmed = mapContainer.contains(event.target)", app_js)
+        self.assertIn('closest("section")', live_js)
+        self.assertIn("lodgingWheelArmed", live_js)
+        self.assertNotIn("wheelArmed = container.contains(event.target)", live_js)
+
     def test_interface_reads_the_exported_solar_threshold(self):
         payload = self.build([event()])
         self.assertEqual(payload["solar_obscuration_threshold_pct"], product.SOLAR_OBSCURATION_THRESHOLD_PCT)
