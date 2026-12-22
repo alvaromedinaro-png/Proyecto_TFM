@@ -11,7 +11,20 @@
   const countrySelect = byId("country-selector");
   const sortSelect = byId("sort-selector");
   const locationContainer = byId("locations");
-  const showMore = byId("show-more");
+  const pager = byId("locations-pager");
+  const pagePrev = byId("page-prev");
+  const pageNext = byId("page-next");
+  const pageRange = byId("page-range");
+  const pageCountLabel = byId("page-count");
+  const phaseSelect = byId("phase-selector");
+  const durationSelect = byId("duration-selector");
+  const durationField = byId("duration-field");
+  const climateOnly = byId("climate-only");
+  const filtersClear = byId("filters-clear");
+  const filtersOpen = byId("filters-open");
+  const filtersClose = byId("filters-close");
+  const filtersSidebar = byId("filters-sidebar");
+  const filtersBackdrop = byId("filters-backdrop");
   const searchInput = byId("location-search-input");
   const searchClear = byId("location-search-clear");
   const number = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 });
@@ -38,7 +51,10 @@
   // Eclipse solar sin ninguna zona que llegue al umbral: se muestran igualmente las zonas con algo
   // de ocultación, avisando de ello. Guarda la ocultación máxima y dónde se alcanza.
   let belowThreshold = null;
-  let expanded = false;
+  // Tarjetas por página: 12 llena la rejilla sin dejar huecos (4 filas de 3 en
+  // escritorio, 6 de 2 en tableta) y acota el desplazamiento en móvil.
+  const pageSize = 12;
+  let locationsPage = 0;
   let locationQuery = "";
   // Tarjetas con los detalles desplegados; se conserva al reordenar, filtrar o comparar.
   const expandedCards = new Set();
@@ -939,25 +955,130 @@
     locationQuery = "";
     if (searchInput) searchInput.value = "";
     if (searchClear) searchClear.hidden = true;
+    locationsPage = 0;
     renderLocations();
     if (refocus && searchInput) searchInput.focus({ preventScroll: true });
+  }
+
+  // Filtros de la barra lateral (fase, climatología y duración mínima) aplicados
+  // sobre las zonas del país elegido y la búsqueda por nombre. El orden ya viene
+  // dado por sortLocations(); aquí solo se descarta lo que no pasa los filtros.
+  function filteredLocations() {
+    let list = visibleLocations();
+    const phase = phaseSelect ? phaseSelect.value : "all";
+    if (phase === "central") list = list.filter((location) => ["total", "annular", "hybrid"].includes(location.local_phase));
+    else if (phase && phase !== "all") list = list.filter((location) => location.local_phase === phase);
+    if (climateOnly && climateOnly.checked) list = list.filter(hasClimate);
+    const minDuration = durationSelect ? Number(durationSelect.value) || 0 : 0;
+    if (minDuration > 0) list = list.filter((location) => finite(location.phase_duration_s) && location.phase_duration_s >= minDuration);
+    if (locationQuery) list = list.filter(matchesQuery);
+    return list;
+  }
+
+  // Grupos de filtro que difieren de su valor por defecto (país y búsqueda
+  // incluidos); gobierna el botón «Limpiar filtros» de la barra y el contador
+  // del botón «Filtros» que la abre en pantallas estrechas.
+  function activeFilterCount() {
+    let count = 0;
+    if (countrySelect.value !== "all") count += 1;
+    if (locationQuery) count += 1;
+    if (phaseSelect && phaseSelect.value && phaseSelect.value !== "all") count += 1;
+    if (climateOnly && climateOnly.checked) count += 1;
+    if (durationSelect && (Number(durationSelect.value) || 0) > 0) count += 1;
+    return count;
+  }
+
+  function updateFiltersUi() {
+    const count = activeFilterCount();
+    if (filtersClear) filtersClear.hidden = count === 0;
+    if (filtersOpen) {
+      filtersOpen.textContent = count ? `Filtros · ${count}` : "Filtros";
+      filtersOpen.setAttribute("aria-label", count ? `Abrir los filtros (${count} activos)` : "Abrir los filtros");
+    }
+  }
+
+  // Vacía la búsqueda y todos los filtros. El país vuelve a «todos» pasando por
+  // chooseCountry, para que el mapa y la URL queden en consonancia.
+  function clearAllFilters(refocus = false) {
+    locationQuery = "";
+    if (searchInput) searchInput.value = "";
+    if (searchClear) searchClear.hidden = true;
+    if (phaseSelect) phaseSelect.value = "all";
+    if (durationSelect) durationSelect.value = "0";
+    if (climateOnly) climateOnly.checked = false;
+    locationsPage = 0;
+    if (countrySelect.value !== "all") chooseCountry("all", false);
+    else renderLocations();
+    if (refocus && searchInput) searchInput.focus({ preventScroll: true });
+  }
+
+  // Las opciones de fase salen de las fases realmente presentes en las zonas del
+  // eclipse elegido; en un solar se ofrece además el atajo «Totalidad o
+  // anularidad». El filtro de duración solo se muestra en solares: en los
+  // lunares la duración guardada es la de la fase global, igual para todas las
+  // zonas, y filtrar por ella no discriminaría nada.
+  function buildPhaseOptions() {
+    if (!phaseSelect || !selectedEvent) return;
+    const present = new Set(locations.map((location) => location.local_phase).filter(Boolean));
+    const solar = selectedEvent.event_family === "solar";
+    const options = [["all", "Todas las fases"]];
+    if (solar && ["total", "annular", "hybrid"].some((phase) => present.has(phase))) options.push(["central", "Totalidad o anularidad"]);
+    const labels = solar
+      ? { total: "Totalidad", annular: "Anularidad", hybrid: "Híbrido", partial: "Parcial" }
+      : { total: "Total", partial: "Parcial", penumbral: "Penumbral" };
+    Object.keys(labels).forEach((phase) => { if (present.has(phase)) options.push([phase, labels[phase]]); });
+    phaseSelect.replaceChildren(...options.map(([value, label]) => {
+      const option = node("option", "", label);
+      option.value = value;
+      return option;
+    }));
+    phaseSelect.value = "all";
+    if (durationField) durationField.hidden = !solar;
+  }
+
+  // Paginador bajo la rejilla: rango visible y página actual; las flechas se
+  // deshabilitan en los extremos. Con una sola página no se muestra.
+  function updatePager(total, pageTotal) {
+    if (!pager) return;
+    pager.hidden = total <= pageSize;
+    if (pager.hidden) return;
+    const from = locationsPage * pageSize + 1;
+    const to = Math.min(total, from + pageSize - 1);
+    pageRange.textContent = `${from}–${to} de ${total}`;
+    pageCountLabel.textContent = `Página ${locationsPage + 1} de ${pageTotal}`;
+    pagePrev.disabled = locationsPage <= 0;
+    pageNext.disabled = locationsPage >= pageTotal - 1;
+  }
+
+  // Al pasar de página la vista vuelve al título de la rejilla (no a lo alto de
+  // la página), respetando la preferencia de movimiento reducido como el resto
+  // de saltos de la interfaz.
+  function goToPage(page) {
+    const pageTotal = Math.max(1, Math.ceil(filteredLocations().length / pageSize));
+    locationsPage = Math.max(0, Math.min(pageTotal - 1, page));
+    renderLocations();
+    const reduceMotion = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    byId("locations-title").scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "start" });
   }
 
   function renderLocations() {
     locationContainer.replaceChildren();
     const countryFiltered = visibleLocations();
-    const filtered = countryFiltered.filter(matchesQuery);
+    const filtered = filteredLocations();
     const empty = byId("locations-empty");
     empty.hidden = filtered.length > 0;
     const selectedCountry = countries.find((country) => country.country_code === countrySelect.value);
     byId("locations-title").textContent = selectedCountry ? `Zonas de ${selectedCountry.country_name}` : "Ubicaciones para observar";
-    if (!filtered.length && locationQuery && countryFiltered.length) {
-      const clear = node("button", "secondary-button", "Limpiar la búsqueda");
+    if (!filtered.length && countryFiltered.length) {
+      // Hay zonas en el ámbito elegido, pero la búsqueda o los filtros las ocultan todas.
+      const clear = node("button", "secondary-button", "Limpiar búsqueda y filtros");
       clear.type = "button";
-      clear.addEventListener("click", () => clearLocationSearch(true));
+      clear.addEventListener("click", () => clearAllFilters(true));
       empty.replaceChildren(
-        node("strong", "", `Sin coincidencias para «${locationQuery}»`),
-        node("p", "", `Ninguna ubicación ${selectedCountry ? `de ${selectedCountry.country_name}` : "de este eclipse"} contiene ese texto en su nombre. Prueba con menos letras o limpia la búsqueda.`),
+        node("strong", "", locationQuery ? `Sin coincidencias para «${locationQuery}»` : "Sin coincidencias con estos filtros"),
+        node("p", "", locationQuery
+          ? `Ninguna ubicación ${selectedCountry ? `de ${selectedCountry.country_name}` : "de este eclipse"} pasa la búsqueda y los filtros actuales. Prueba con menos letras o limpia los filtros.`
+          : "Ninguna ubicación pasa los filtros actuales. Afloja la fase, la duración mínima o la climatología, o limpia los filtros para verlas todas."),
         clear
       );
     } else if (!filtered.length) {
@@ -972,12 +1093,13 @@
           : "El eclipse está en el catálogo. Sus ubicaciones y datos meteorológicos todavía no están disponibles en esta descarga.")
       );
     }
-    const shown = expanded || locationQuery ? filtered : filtered.slice(0, 3);
-    shown.forEach((location, index) => locationContainer.append(locationCard(location, index, selectedEvent)));
-    showMore.hidden = Boolean(locationQuery) || filtered.length <= 3;
-    showMore.textContent = expanded ? "Mostrar las tres primeras" : `Ver las ${filtered.length} ubicaciones`;
-    showMore.setAttribute("aria-expanded", String(expanded));
-    showMore.setAttribute("aria-controls", "locations");
+    const pageTotal = Math.max(1, Math.ceil(filtered.length / pageSize));
+    if (locationsPage > pageTotal - 1) locationsPage = pageTotal - 1;
+    if (locationsPage < 0) locationsPage = 0;
+    const shown = filtered.slice(locationsPage * pageSize, (locationsPage + 1) * pageSize);
+    // El índice global mantiene la numeración de las tarjetas continua entre páginas.
+    shown.forEach((location, index) => locationContainer.append(locationCard(location, locationsPage * pageSize + index, selectedEvent)));
+    updatePager(filtered.length, pageTotal);
     const preparedCount = filtered.filter(hasClimate).length;
     const lunar = selectedEvent.event_family === "lunar";
     const order = sortMode() === "astronomy" ? (lunar ? "Ordenadas por altura de la Luna." : "Ordenadas por disco solar oculto.")
@@ -985,9 +1107,16 @@
       : sortNotes[sortMode()];
     const cdsCount = filtered.filter((location) => location.climate_source === "copernicus_cds_era5").length;
     const sourceNote = cdsCount ? ` Climatología ERA5; en ${cdsCount} ${cdsCount === 1 ? "zona" : "zonas"} se obtuvo de Copernicus por regiones.` : "";
-    byId("locations-note").textContent = locationQuery
-      ? filtered.length ? `${filtered.length} de ${countryFiltered.length} ubicaciones coinciden con «${locationQuery}».` : "Ninguna ubicación coincide con la búsqueda."
-      : filtered.length ? `${filtered.length} zonas analizadas · ${preparedCount} con climatología. ${order}${sourceNote}` : "Los resultados aparecerán cuando estén preparados.";
+    // Filtros de la barra distintos del país y de la búsqueda (fase, climatología, duración).
+    const sidebarFilters = activeFilterCount() - (countrySelect.value !== "all" ? 1 : 0) - (locationQuery ? 1 : 0);
+    byId("locations-note").textContent = locationQuery && sidebarFilters > 0
+      ? filtered.length ? `${filtered.length} de ${countryFiltered.length} ubicaciones coinciden con «${locationQuery}» y pasan los filtros.` : "Ninguna ubicación coincide con la búsqueda y los filtros."
+      : locationQuery
+        ? filtered.length ? `${filtered.length} de ${countryFiltered.length} ubicaciones coinciden con «${locationQuery}».` : "Ninguna ubicación coincide con la búsqueda."
+        : sidebarFilters > 0
+          ? filtered.length ? `${filtered.length} de ${countryFiltered.length} ubicaciones pasan los filtros · ${preparedCount} con climatología.` : "Ninguna ubicación pasa los filtros actuales."
+          : filtered.length ? `${filtered.length} zonas analizadas · ${preparedCount} con climatología. ${order}${sourceNote}` : "Los resultados aparecerán cuando estén preparados.";
+    updateFiltersUi();
     renderCompare();
   }
 
@@ -1135,7 +1264,7 @@
   function chooseCountry(code, zoom = true) {
     if (![...countrySelect.options].some((option) => option.value === code)) return;
     countrySelect.value = code;
-    expanded = false;
+    locationsPage = 0;
     selectedLocation = null;
     destinationKey = null;
     if (window.EclipseLive) window.EclipseLive.hide();
@@ -1157,8 +1286,11 @@
       if (window.EclipseLive) window.EclipseLive.hide();
     }
     if (openPanel) destinationKey = location._key;
-    const index = visibleLocations().findIndex((item) => item._key === selectedLocation);
-    expanded = expanded || index >= 3;
+    // La tarjeta elegida puede estar en otra página: se trae a la suya para que
+    // quede dibujada y resaltada; si los filtros la ocultan, la ficha del mapa
+    // sigue mostrando sus datos.
+    const index = filteredLocations().findIndex((item) => item._key === selectedLocation);
+    if (index >= 0) locationsPage = Math.floor(index / pageSize);
     renderLocations();
     updateMapSelection();
     showMapDetail(location);
@@ -1591,10 +1723,12 @@
       return;
     }
     try { window.sessionStorage.setItem("eclipse-planner-event", selectedEvent.event_id); } catch (error) { /* Sin almacenamiento de sesión se sigue igual. */ }
-    expanded = false;
+    locationsPage = 0;
     locationQuery = "";
     if (searchInput) searchInput.value = "";
     if (searchClear) searchClear.hidden = true;
+    if (durationSelect) durationSelect.value = "0";
+    if (climateOnly) climateOnly.checked = false;
     selectedLocation = null;
     destinationKey = null;
     compareKeys = [];
@@ -1622,6 +1756,7 @@
     else if (forecast === "stale") forecastNote.textContent = "El pronóstico guardado ha quedado desactualizado. Las tarjetas muestran la climatología histórica.";
     else forecastNote.textContent = "Para estas fechas las tarjetas usan la climatología histórica. Al elegir un destino, el pronóstico real se consulta en directo cuando falten 16 días o menos para el eclipse.";
     prepareCountries();
+    buildPhaseOptions();
     renderLocations();
     renderMap();
     const hasBand = Boolean(eventBand());
@@ -1662,7 +1797,7 @@
     if (sort && sorters[sort] && sort !== sortMode()) {
       sortSelect.value = sort;
       sortLocations();
-      expanded = false;
+      locationsPage = 0;
       renderLocations();
     }
     const country = params.get("c");
@@ -1794,8 +1929,6 @@
       && Math.abs(item.latitude - place.latitude) < 0.011
       && Math.abs(item.longitude - place.longitude) < 0.011);
     if (zone) {
-      expanded = true;
-      renderLocations();
       chooseLocation(zone, false);
       scrollToCard(zone);
     } else {
@@ -2173,17 +2306,48 @@
     countrySelect.addEventListener("change", () => chooseCountry(countrySelect.value));
     sortSelect.addEventListener("change", () => {
       sortLocations();
-      expanded = false;
+      locationsPage = 0;
       renderLocations();
       syncUrl();
     });
-    showMore.addEventListener("click", () => {
-      expanded = !expanded;
-      renderLocations();
+    // Flechas del paginador: botones nativos enfocables con aria-label; si la
+    // flecha pulsada queda deshabilitada en el extremo, el foco pasa a la otra
+    // para no perder el hilo de teclado. Las flechas del teclado también pasan
+    // de página mientras el foco está dentro del paginador.
+    if (pagePrev) pagePrev.addEventListener("click", () => { goToPage(locationsPage - 1); if (pagePrev.disabled) pageNext.focus({ preventScroll: true }); });
+    if (pageNext) pageNext.addEventListener("click", () => { goToPage(locationsPage + 1); if (pageNext.disabled) pagePrev.focus({ preventScroll: true }); });
+    if (pager) pager.addEventListener("keydown", (event) => {
+      if (event.key === "ArrowLeft" && pagePrev && !pagePrev.disabled) { event.preventDefault(); goToPage(locationsPage - 1); }
+      if (event.key === "ArrowRight" && pageNext && !pageNext.disabled) { event.preventDefault(); goToPage(locationsPage + 1); }
     });
+    if (phaseSelect) phaseSelect.addEventListener("change", () => { locationsPage = 0; renderLocations(); });
+    if (durationSelect) durationSelect.addEventListener("change", () => { locationsPage = 0; renderLocations(); });
+    if (climateOnly) climateOnly.addEventListener("change", () => { locationsPage = 0; renderLocations(); });
+    if (filtersClear) filtersClear.addEventListener("click", () => clearAllFilters());
+    // Barra de filtros: fija junto a la rejilla en escritorio; en pantallas
+    // estrechas se abre como panel deslizable (drawer) con fondo, botón de
+    // cierre, Escape y devolución del foco al botón que la abrió.
+    const setFiltersOpen = (open, refocus = true) => {
+      if (!filtersSidebar) return;
+      filtersSidebar.classList.toggle("open", open);
+      if (filtersBackdrop) filtersBackdrop.hidden = !open;
+      if (filtersOpen) filtersOpen.setAttribute("aria-expanded", String(open));
+      document.body.classList.toggle("filters-locked", open);
+      if (!refocus) return;
+      if (open && filtersClose) filtersClose.focus({ preventScroll: true });
+      if (!open && filtersOpen && filtersOpen.offsetParent !== null) filtersOpen.focus({ preventScroll: true });
+    };
+    if (filtersOpen) filtersOpen.addEventListener("click", () => setFiltersOpen(true));
+    if (filtersClose) filtersClose.addEventListener("click", () => setFiltersOpen(false));
+    if (filtersBackdrop) filtersBackdrop.addEventListener("click", () => setFiltersOpen(false));
+    if (window.matchMedia) {
+      const desktopQuery = window.matchMedia("(min-width: 1051px)");
+      if (desktopQuery.addEventListener) desktopQuery.addEventListener("change", (event) => { if (event.matches) setFiltersOpen(false, false); });
+    }
     if (searchInput) searchInput.addEventListener("input", () => {
       locationQuery = searchInput.value.trim();
       searchClear.hidden = !searchInput.value;
+      locationsPage = 0;
       renderLocations();
     });
     if (searchClear) searchClear.addEventListener("click", () => clearLocationSearch(true));
@@ -2238,7 +2402,9 @@
     byId("day-close").addEventListener("click", closeDayView);
     byId("day-field").addEventListener("click", () => setFieldMode(!byId("day-view").classList.contains("field")));
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && !byId("day-view").hidden) closeDayView();
+      if (event.key !== "Escape") return;
+      if (filtersSidebar && filtersSidebar.classList.contains("open")) { setFiltersOpen(false); return; }
+      if (!byId("day-view").hidden) closeDayView();
     });
     byId("destination-close").addEventListener("click", () => {
       const key = destinationKey;

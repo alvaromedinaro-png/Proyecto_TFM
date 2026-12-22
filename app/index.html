@@ -10,21 +10,21 @@
   <meta property="og:description" content="Eclipses solares y lunares de los próximos tres años: zonas de observación, climatología histórica, ranking de destinos, pronóstico y alojamientos.">
   <meta property="og:image" content="https://alvaromedinaro-png.github.io/Proyecto_TFM/app/img/eclipses/solar-total.jpg">
   <title>Planificador de eclipses</title>
-  <script src="theme.js?v=20261221-8"></script>
-  <script src="back-to-top.js?v=20261221-8" defer></script>
+  <script src="theme.js?v=20261222-1"></script>
+  <script src="back-to-top.js?v=20261222-1" defer></script>
   <!-- Mapas con teselas (Leaflet): el de zonas y el del destino. Sin conexión el de zonas se dibuja
        con la cartografía local en SVG y el del destino se oculta; el resto funciona igual. El mapa
        vectorial del destino (MapLibre GL + OpenFreeMap) lo carga live.js al abrir un destino. -->
   <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css" integrity="sha384-c6Rcwz4e4CITMbu/NBmnNS8yN2sC3cUElMEMfP3vqqKFp7GOYaaBBCqmaWBjmkjb" crossorigin="anonymous">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css?v=20261221-8">
+  <link rel="stylesheet" href="style.css?v=20261222-1">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js" integrity="sha384-NElt3Op+9NBMCYaef5HxeJmU4Xeard/Lku8ek6hoPTvYkQPh3zLIrJP7KiRocsxO" crossorigin="anonymous" defer></script>
   <script src="../data/gold/planner_data.js" defer></script>
-  <script src="derived_data.js?v=20261221-8" defer></script>
-  <script src="places_data.js?v=20261221-8" defer></script>
-  <script src="world-map.js?v=20261221-8" defer></script>
-  <script src="live.js?v=20261221-8" defer></script>
-  <script src="app.js?v=20261221-8" defer></script>
+  <script src="derived_data.js?v=20261222-1" defer></script>
+  <script src="places_data.js?v=20261222-1" defer></script>
+  <script src="world-map.js?v=20261222-1" defer></script>
+  <script src="live.js?v=20261222-1" defer></script>
+  <script src="app.js?v=20261222-1" defer></script>
 </head>
 <body>
   <a class="skip-link" href="#event-selector">Ir al selector de eclipses</a>
@@ -76,13 +76,8 @@
           <label for="event-selector">Eclipses por fecha</label>
           <select id="event-selector" aria-describedby="selector-note"><option>Cargando el catálogo…</option></select>
         </div>
-        <div class="select-field country-field">
-          <label for="country-selector">País</label>
-          <select id="country-selector" aria-describedby="country-note" disabled></select>
-        </div>
         <p class="share-row"><button type="button" id="share-event" class="share-button">Copiar enlace a este eclipse</button></p>
-        <p id="selector-note" class="selector-note">Seleccionar un eclipse o un país utiliza los datos guardados en tu equipo. Al elegir un destino se consultan en directo su pronóstico y sus alojamientos.</p>
-        <p id="country-note" class="selector-note"></p>
+        <p id="selector-note" class="selector-note">Seleccionar un eclipse utiliza los datos guardados en tu equipo. Al elegir un destino se consultan en directo su pronóstico y sus alojamientos.</p>
       </section>
       </div>
 
@@ -129,37 +124,73 @@
           <p class="map-note">Los puntos representan ubicaciones analizadas. El color de un país no significa que el eclipse se vea igual en todo su territorio.</p>
           <p id="band-note" class="map-note" hidden>La franja sombreada es la trayectoria central publicada por la NASA, con su línea central discontinua. Junto a sus extremos, donde la sombra roza el amanecer o el atardecer, el borde real puede diferir ligeramente del dibujado.</p>
         </section>
-        <div class="section-heading">
-          <div>
-            <h3 id="locations-title" tabindex="-1">Ubicaciones para observar</h3>
-            <p id="locations-note"></p>
-          </div>
-          <div class="heading-side">
-            <label class="sort-field" for="sort-selector">Ordenar por
+        <div class="destinations-layout">
+          <aside class="filters-sidebar" id="filters-sidebar" aria-labelledby="filters-title">
+            <div class="filters-head">
+              <h3 id="filters-title">Filtros</h3>
+              <button type="button" id="filters-close" class="filters-close" aria-label="Cerrar los filtros">×</button>
+            </div>
+            <!-- El icono lleva width/height propios: sin ellos, un CSS antiguo o en caché lo expandiría al 100 %. -->
+            <div class="location-search" role="search">
+              <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.3 15.3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
+              <label class="visually-hidden" for="location-search-input">Buscar una ubicación por su nombre</label>
+              <input type="search" id="location-search-input" placeholder="Buscar una ciudad o zona…" autocomplete="off">
+              <button type="button" id="location-search-clear" class="search-clear" aria-label="Limpiar la búsqueda" hidden>×</button>
+            </div>
+            <div class="select-field">
+              <label for="country-selector">País</label>
+              <select id="country-selector" aria-describedby="country-note" disabled></select>
+              <p id="country-note" class="filters-note"></p>
+            </div>
+            <div class="select-field">
+              <label for="phase-selector">Fase visible</label>
+              <select id="phase-selector"></select>
+            </div>
+            <div class="select-field" id="duration-field">
+              <label for="duration-selector">Duración mínima de la fase</label>
+              <select id="duration-selector">
+                <option value="0">Cualquiera</option>
+                <option value="60">1 minuto o más</option>
+                <option value="120">2 minutos o más</option>
+                <option value="240">4 minutos o más</option>
+              </select>
+            </div>
+            <label class="check-field" for="climate-only">
+              <input type="checkbox" id="climate-only">
+              <span>Solo zonas con climatología preparada</span>
+            </label>
+            <div class="select-field">
+              <label for="sort-selector">Ordenar por</label>
               <select id="sort-selector">
                 <option value="recommended">Recomendado</option>
                 <option value="clear">Cielo despejado habitual</option>
                 <option value="astronomy">Disco solar oculto</option>
                 <option value="duration">Duración</option>
               </select>
-            </label>
-            <span class="small-label">Hora local del lugar y UTC</span>
-            <a id="compare-jump" class="compare-jump" href="#compare-panel" hidden></a>
+            </div>
+            <button type="button" id="filters-clear" class="secondary-button filters-clear" hidden>Limpiar filtros</button>
+          </aside>
+          <div class="filters-backdrop" id="filters-backdrop" hidden></div>
+          <div class="locations-main">
+            <div class="section-heading">
+              <div>
+                <h3 id="locations-title" tabindex="-1">Ubicaciones para observar</h3>
+                <p id="locations-note"></p>
+              </div>
+              <div class="heading-side">
+                <button type="button" id="filters-open" class="secondary-button filters-open" aria-expanded="false" aria-controls="filters-sidebar">Filtros</button>
+                <span class="small-label">Hora local del lugar y UTC</span>
+                <a id="compare-jump" class="compare-jump" href="#compare-panel" hidden></a>
+              </div>
+            </div>
+            <div id="locations" class="locations-grid"></div>
+            <div id="locations-empty" class="empty-state" hidden></div>
+            <nav class="locations-pager" id="locations-pager" aria-label="Páginas de ubicaciones" hidden>
+              <button type="button" id="page-prev" class="pager-button" aria-label="Página anterior"><span aria-hidden="true">←</span></button>
+              <p class="pager-status"><span id="page-range"></span><span id="page-count"></span></p>
+              <button type="button" id="page-next" class="pager-button" aria-label="Página siguiente"><span aria-hidden="true">→</span></button>
+            </nav>
           </div>
-        </div>
-        <div class="locations-tools">
-          <!-- El icono lleva width/height propios: sin ellos, un CSS antiguo o en caché lo expandiría al 100 %. -->
-          <div class="location-search" role="search">
-            <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true" focusable="false"><circle cx="10.5" cy="10.5" r="6.5" fill="none" stroke="currentColor" stroke-width="2"/><path d="M15.3 15.3 21 21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>
-            <label class="visually-hidden" for="location-search-input">Buscar una ubicación por su nombre</label>
-            <input type="search" id="location-search-input" placeholder="Buscar una ciudad o zona…" autocomplete="off">
-            <button type="button" id="location-search-clear" class="search-clear" aria-label="Limpiar la búsqueda" hidden>×</button>
-          </div>
-        </div>
-        <div id="locations" class="locations-grid"></div>
-        <div id="locations-empty" class="empty-state" hidden></div>
-        <div class="more-container">
-          <button id="show-more" class="secondary-button" type="button" hidden></button>
         </div>
         <section id="compare-panel" class="compare-panel" aria-labelledby="compare-title" hidden>
           <header class="compare-header">
